@@ -1,0 +1,35 @@
+{
+  "name": "shoppin-goblin",
+  "version": "0.1.0",
+  "description": "A quality-controlled TypeScript project",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc --project tsconfig.build.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "architecture": "dependency-cruiser --config plans/architecture/.dependency-cruiser.js src",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "type-check": "tsc --noEmit",
+    "security": "npm audit --audit-level=moderate"
+  },
+  "keywords": [],
+  "author": "RubotPaul Assistant",
+  "license": "MIT",
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.10.1",
+    "@vitest/coverage-v8": "^4.0.15",
+    "dependency-cruiser": "^17.3.6",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
+    "prettier": "^3.0.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.48.1",
+    "vitest": "^4.0.15"
+  }
+}
