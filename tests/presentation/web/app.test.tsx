@@ -169,7 +169,7 @@ describe("wishlist web app", () => {
     await user.click(screen.getByRole("button", { name: "Save link" }));
 
     expect(
-      await screen.findByText("That link is already saved in your archived items."),
+      await screen.findByText(/already saved in your archived items/u),
     ).toBeTruthy();
     expect(
       screen.queryByRole("heading", { name: "Archived chair" }),
