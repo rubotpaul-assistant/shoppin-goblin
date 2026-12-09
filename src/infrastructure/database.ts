@@ -1,0 +1,105 @@
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+interface Migration {
+  readonly version: number;
+  readonly name: string;
+  readonly sql: string;
+}
+
+const MIGRATIONS: readonly Migration[] = [
+  {
+    version: 1,
+    name: "wishlist_items_and_idempotency",
+    sql: `
+      CREATE TABLE wishlist_items (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL CHECK(length(trim(title)) > 0),
+        description TEXT,
+        category TEXT,
+        image_url TEXT,
+        source_url TEXT,
+        notes TEXT,
+        desired_quantity INTEGER NOT NULL CHECK(desired_quantity >= 1),
+        priority TEXT NOT NULL CHECK(priority IN ('low', 'normal', 'high')),
+        personal_rating INTEGER CHECK(personal_rating BETWEEN 0 AND 4),
+        tags_json TEXT NOT NULL CHECK(json_valid(tags_json)),
+        status TEXT NOT NULL CHECK(status IN (
+          'considering', 'researching', 'waiting', 'ready',
+          'purchased', 'rejected', 'archived'
+        )),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      ) STRICT;
+
+      CREATE INDEX wishlist_items_order
+        ON wishlist_items(title COLLATE NOCASE, id);
+
+      CREATE TABLE idempotency_receipts (
+        operation TEXT NOT NULL,
+        idempotency_key TEXT NOT NULL,
+        payload_hash TEXT NOT NULL,
+        resource_id TEXT NOT NULL,
+        deleted_at TEXT,
+        PRIMARY KEY(operation, idempotency_key)
+      ) STRICT;
+
+      CREATE INDEX idempotency_receipts_resource
+        ON idempotency_receipts(resource_id);
+    `,
+  },
+];
+
+export function openDatabase(path: string): DatabaseSync {
+  if (path !== ":memory:") {
+    mkdirSync(dirname(path), { recursive: true });
+  }
+  const database = new DatabaseSync(path);
+  database.exec("PRAGMA foreign_keys = ON");
+  database.exec("PRAGMA busy_timeout = 5000");
+  if (path !== ":memory:") {
+    database.exec("PRAGMA journal_mode = WAL");
+  }
+  migrate(database);
+  return database;
+}
+
+function migrate(database: DatabaseSync): void {
+  database.exec(`
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      version INTEGER PRIMARY KEY,
+      name TEXT NOT NULL UNIQUE,
+      applied_at TEXT NOT NULL
+    ) STRICT;
+  `);
+  const appliedRows = database
+    .prepare("SELECT version FROM schema_migrations")
+    .all();
+  const applied = new Set(
+    appliedRows.flatMap((row) =>
+      typeof row.version === "number" ? [row.version] : [],
+    ),
+  );
+  for (const migration of MIGRATIONS) {
+    if (!applied.has(migration.version)) {
+      applyMigration(database, migration);
+    }
+  }
+}
+
+function applyMigration(database: DatabaseSync, migration: Migration): void {
+  database.exec("BEGIN IMMEDIATE");
+  try {
+    database.exec(migration.sql);
+    database
+      .prepare(
+        "INSERT INTO schema_migrations(version, name, applied_at) VALUES (?, ?, ?)",
+      )
+      .run(migration.version, migration.name, new Date().toISOString());
+    database.exec("COMMIT");
+  } catch (error) {
+    database.exec("ROLLBACK");
+    throw error;
+  }
+}
