@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -73,6 +79,46 @@ describe("wishlist web app", () => {
         }),
       },
     ]);
+  });
+
+  it("locks conflicting editor interactions while a save is pending", async () => {
+    const api = new FakeItemApi([
+      item({ id: "item_one", title: "Camp chair" }),
+      item({ id: "item_two", title: "Trail mug" }),
+    ]);
+    let releaseUpdate = (): void => undefined;
+    api.updateGate = new Promise((resolve) => {
+      releaseUpdate = resolve;
+    });
+    const user = userEvent.setup();
+    render(<WishlistApp api={api} />);
+    await screen.findByRole("heading", { name: "Camp chair" });
+
+    await user.click(screen.getByRole("button", { name: "Edit Camp chair" }));
+    const title = screen.getByLabelText(/Title/u) as HTMLInputElement;
+    await user.clear(title);
+    await user.type(title, "Patio chair");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(title.matches(":disabled")).toBe(true);
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Edit Trail mug",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    expect(
+      (screen.getByRole("button", { name: "Cancel" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+
+    await act(async () => {
+      releaseUpdate();
+    });
+    expect(
+      await screen.findByRole("heading", { name: "Patio chair" }),
+    ).toBeTruthy();
   });
 
   it("archives and deletes items without leaving stale cards", async () => {
@@ -210,6 +256,7 @@ class FakeItemApi implements ItemApi {
   public createError: Error | null = null;
   public listError: unknown = null;
   public archiveError: Error | null = null;
+  public updateGate: Promise<void> | null = null;
 
   public constructor(private items: WishlistItem[] = []) {}
 
@@ -231,6 +278,7 @@ class FakeItemApi implements ItemApi {
   }
 
   public async update(id: string, patch: ItemPatch): Promise<WishlistItem> {
+    await this.updateGate;
     this.updateCalls.push({ id, patch });
     const current = this.items.find((candidate) => candidate.id === id);
     if (current === undefined) {

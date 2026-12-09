@@ -168,7 +168,12 @@ export function WishlistApp({ api }: WishlistAppProperties): ReactElement {
               </h2>
             </div>
             {editingId !== null && (
-              <button className="quiet" type="button" onClick={cancelEdit}>
+              <button
+                className="quiet"
+                type="button"
+                onClick={cancelEdit}
+                disabled={saving}
+              >
                 Cancel
               </button>
             )}
@@ -184,186 +189,189 @@ export function WishlistApp({ api }: WishlistAppProperties): ReactElement {
           </p>
 
           <form onSubmit={submit}>
-            <label>
-              Title <span aria-hidden="true">*</span>
-              <input
-                name="title"
-                required
-                value={form.title}
-                onChange={(event) =>
-                  setForm({ ...form, title: event.currentTarget.value })
-                }
-                autoComplete="off"
-              />
-            </label>
-
-            <div className="field-pair">
+            <fieldset className="editor-fields" disabled={saving}>
               <label>
-                Category
+                Title <span aria-hidden="true">*</span>
                 <input
-                  name="category"
-                  value={form.category}
+                  name="title"
+                  required
+                  value={form.title}
                   onChange={(event) =>
-                    setForm({ ...form, category: event.currentTarget.value })
+                    setForm({ ...form, title: event.currentTarget.value })
                   }
                   autoComplete="off"
                 />
               </label>
+
+              <div className="field-pair">
+                <label>
+                  Category
+                  <input
+                    name="category"
+                    value={form.category}
+                    onChange={(event) =>
+                      setForm({ ...form, category: event.currentTarget.value })
+                    }
+                    autoComplete="off"
+                  />
+                </label>
+                <label>
+                  Quantity
+                  <input
+                    name="desiredQuantity"
+                    type="number"
+                    min="1"
+                    step="1"
+                    required
+                    value={form.desiredQuantity}
+                    onChange={(event) =>
+                      setForm({
+                        ...form,
+                        desiredQuantity: event.currentTarget.value,
+                      })
+                    }
+                  />
+                </label>
+              </div>
+
               <label>
-                Quantity
-                <input
-                  name="desiredQuantity"
-                  type="number"
-                  min="1"
-                  step="1"
-                  required
-                  value={form.desiredQuantity}
+                Description
+                <textarea
+                  name="description"
+                  rows={2}
+                  value={form.description}
                   onChange={(event) =>
-                    setForm({
-                      ...form,
-                      desiredQuantity: event.currentTarget.value,
-                    })
+                    setForm({ ...form, description: event.currentTarget.value })
                   }
                 />
               </label>
-            </div>
 
-            <label>
-              Description
-              <textarea
-                name="description"
-                rows={2}
-                value={form.description}
-                onChange={(event) =>
-                  setForm({ ...form, description: event.currentTarget.value })
-                }
-              />
-            </label>
+              <div className="field-pair">
+                <label>
+                  Source link
+                  <input
+                    name="sourceUrl"
+                    type="url"
+                    placeholder="https://"
+                    value={form.sourceUrl}
+                    onChange={(event) =>
+                      setForm({ ...form, sourceUrl: event.currentTarget.value })
+                    }
+                  />
+                </label>
+                <label>
+                  Image link
+                  <input
+                    name="imageUrl"
+                    type="url"
+                    placeholder="https://"
+                    value={form.imageUrl}
+                    onChange={(event) =>
+                      setForm({ ...form, imageUrl: event.currentTarget.value })
+                    }
+                  />
+                </label>
+              </div>
 
-            <div className="field-pair">
+              <div className="field-pair">
+                <label>
+                  Priority
+                  <select
+                    name="priority"
+                    value={form.priority}
+                    onChange={(event) =>
+                      setForm({
+                        ...form,
+                        priority: event.currentTarget
+                          .value as CreateItem["priority"],
+                      })
+                    }
+                  >
+                    {ITEM_PRIORITIES.map((priority) => (
+                      <option key={priority} value={priority}>
+                        {sentenceCase(priority)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Personal rating
+                  <select
+                    name="personalRating"
+                    value={form.personalRating}
+                    onChange={(event) =>
+                      setForm({
+                        ...form,
+                        personalRating: event.currentTarget.value,
+                      })
+                    }
+                  >
+                    <option value="">Not rated</option>
+                    {[0, 1, 2, 3, 4].map((rating) => (
+                      <option key={rating} value={rating}>
+                        {rating}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              {editingId !== null && (
+                <label>
+                  Status
+                  <select
+                    name="status"
+                    value={form.status}
+                    onChange={(event) =>
+                      setForm({
+                        ...form,
+                        status: event.currentTarget
+                          .value as CreateItem["status"],
+                      })
+                    }
+                  >
+                    {EDITABLE_STATUSES.map((status) => (
+                      <option key={status} value={status}>
+                        {sentenceCase(status)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
               <label>
-                Source link
-                <input
-                  name="sourceUrl"
-                  type="url"
-                  placeholder="https://"
-                  value={form.sourceUrl}
+                Tags <span className="hint">One per line</span>
+                <textarea
+                  name="tags"
+                  rows={2}
+                  value={form.tags}
                   onChange={(event) =>
-                    setForm({ ...form, sourceUrl: event.currentTarget.value })
+                    setForm({ ...form, tags: event.currentTarget.value })
+                  }
+                  autoComplete="off"
+                />
+              </label>
+
+              <label>
+                Private notes
+                <textarea
+                  name="notes"
+                  rows={3}
+                  value={form.notes}
+                  onChange={(event) =>
+                    setForm({ ...form, notes: event.currentTarget.value })
                   }
                 />
               </label>
-              <label>
-                Image link
-                <input
-                  name="imageUrl"
-                  type="url"
-                  placeholder="https://"
-                  value={form.imageUrl}
-                  onChange={(event) =>
-                    setForm({ ...form, imageUrl: event.currentTarget.value })
-                  }
-                />
-              </label>
-            </div>
 
-            <div className="field-pair">
-              <label>
-                Priority
-                <select
-                  name="priority"
-                  value={form.priority}
-                  onChange={(event) =>
-                    setForm({
-                      ...form,
-                      priority: event.currentTarget
-                        .value as CreateItem["priority"],
-                    })
-                  }
-                >
-                  {ITEM_PRIORITIES.map((priority) => (
-                    <option key={priority} value={priority}>
-                      {sentenceCase(priority)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Personal rating
-                <select
-                  name="personalRating"
-                  value={form.personalRating}
-                  onChange={(event) =>
-                    setForm({
-                      ...form,
-                      personalRating: event.currentTarget.value,
-                    })
-                  }
-                >
-                  <option value="">Not rated</option>
-                  {[0, 1, 2, 3, 4].map((rating) => (
-                    <option key={rating} value={rating}>
-                      {rating}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-
-            {editingId !== null && (
-              <label>
-                Status
-                <select
-                  name="status"
-                  value={form.status}
-                  onChange={(event) =>
-                    setForm({
-                      ...form,
-                      status: event.currentTarget.value as CreateItem["status"],
-                    })
-                  }
-                >
-                  {EDITABLE_STATUSES.map((status) => (
-                    <option key={status} value={status}>
-                      {sentenceCase(status)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-
-            <label>
-              Tags <span className="hint">One per line</span>
-              <textarea
-                name="tags"
-                rows={2}
-                value={form.tags}
-                onChange={(event) =>
-                  setForm({ ...form, tags: event.currentTarget.value })
-                }
-                autoComplete="off"
-              />
-            </label>
-
-            <label>
-              Private notes
-              <textarea
-                name="notes"
-                rows={3}
-                value={form.notes}
-                onChange={(event) =>
-                  setForm({ ...form, notes: event.currentTarget.value })
-                }
-              />
-            </label>
-
-            <button className="primary" type="submit" disabled={saving}>
-              {saving
-                ? "Saving…"
-                : editingId === null
-                  ? "Add to wishlist"
-                  : "Save changes"}
-            </button>
+              <button className="primary" type="submit" disabled={saving}>
+                {saving
+                  ? "Saving…"
+                  : editingId === null
+                    ? "Add to wishlist"
+                    : "Save changes"}
+              </button>
+            </fieldset>
           </form>
         </section>
 
@@ -429,6 +437,7 @@ export function WishlistApp({ api }: WishlistAppProperties): ReactElement {
                       className="quiet"
                       onClick={() => beginEdit(item)}
                       aria-label={`Edit ${item.title}`}
+                      disabled={saving}
                     >
                       Edit
                     </button>
@@ -437,6 +446,7 @@ export function WishlistApp({ api }: WishlistAppProperties): ReactElement {
                       className="quiet"
                       onClick={() => archive(item)}
                       aria-label={`Archive ${item.title}`}
+                      disabled={saving}
                     >
                       Archive
                     </button>
@@ -445,6 +455,7 @@ export function WishlistApp({ api }: WishlistAppProperties): ReactElement {
                       className="danger"
                       onClick={() => remove(item)}
                       aria-label={`Delete ${item.title}`}
+                      disabled={saving}
                     >
                       Delete
                     </button>

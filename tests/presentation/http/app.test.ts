@@ -170,7 +170,7 @@ describe("wishlist item HTTP API", () => {
     expect(serverAddress.address).toBe("127.0.0.1");
   });
 
-  it("serves the built browser application when a static root is configured", async () => {
+  it("serves existing and newly built browser assets from the static root", async () => {
     const directory = mkdtempSync(join(tmpdir(), "shoppin-web-"));
     writeFileSync(join(directory, "index.html"), "<h1>Shoppin Goblin</h1>");
     const staticApp = buildHttpApp({
@@ -180,10 +180,20 @@ describe("wishlist item HTTP API", () => {
 
     try {
       const response = await staticApp.inject({ method: "GET", url: "/" });
+      writeFileSync(
+        join(directory, "watched-build.js"),
+        "window.ready = true;",
+      );
+      const watchedAsset = await staticApp.inject({
+        method: "GET",
+        url: "/watched-build.js",
+      });
 
       expect(response.statusCode).toBe(200);
       expect(response.body).toContain("Shoppin Goblin");
       expect(response.headers["content-type"]).toContain("text/html");
+      expect(watchedAsset.statusCode).toBe(200);
+      expect(watchedAsset.body).toContain("window.ready");
     } finally {
       await staticApp.close();
       rmSync(directory, { recursive: true, force: true });

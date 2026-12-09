@@ -39,7 +39,6 @@ export function buildHttpApp(options: HttpAppOptions): FastifyInstance {
     app.register(fastifyStatic, {
       root: options.staticRoot,
       prefix: "/",
-      wildcard: false,
     });
   }
 
