@@ -1,13 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-describe("main", () => {
-  it("writes the greeting", async () => {
-    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+import { ITEM_PRIORITIES, ItemService, parseCreateItem } from "../src/index";
 
-    await import("../src/index");
-
-    expect(log).toHaveBeenCalledOnce();
-    expect(log).toHaveBeenCalledWith("Hello from shoppin-goblin!");
-    log.mockRestore();
+describe("public package entry point", () => {
+  it("exports the item lifecycle contract without runtime side effects", () => {
+    expect(ITEM_PRIORITIES).toEqual(["low", "normal", "high"]);
+    expect(parseCreateItem({ title: "Camp chair" }).title).toBe("Camp chair");
+    expect(ItemService).toBeTypeOf("function");
   });
 });

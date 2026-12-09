@@ -1,130 +1,112 @@
-# shoppin-goblin
+# Shoppin' Goblin
 
-Shoppin Goblin - A quality-controlled TypeScript project generated with
-Start Green Stay Green.
+Shoppin' Goblin is a private, local-first wishlist for considering purchases
+without checkout, seller messaging, scarcity prompts, or cloud accounts. The
+React interface, Fastify API, and MCP stdio server all use one validated
+application service and one durable SQLite database.
 
-## Description
+## Requirements
 
-This project was generated with maximum quality standards from day one, including:
+- Node.js 24 LTS
+- npm
+- Chromium system dependencies when running Playwright locally
+- `pre-commit` when contributing
 
-- ✅ Comprehensive testing infrastructure (Vitest with 90%+ coverage requirement)
-- ✅ Code quality tools (ESLint, Prettier, TypeScript)
-- ✅ Security scanning (npm audit)
-- ✅ Type safety (strict TypeScript configuration)
-- ✅ Pre-commit hooks (quality checks)
-- ✅ CI/CD pipeline (GitHub Actions)
-- ✅ AI-assisted development (Claude Code skills and subagents)
-
-## Installation
+## Install and run
 
 ```bash
-# Clone the repository
-git clone https://github.com/rubotpaul-assistant/shoppin-goblin.git
-cd shoppin-goblin
-
-# Install dependencies
-npm install
-
-# Install pre-commit hooks
-pre-commit install
-```
-
-## Usage
-
-Run the Hello World application:
-
-```bash
+npm ci
 npm run build
-node dist/index.js
+npm start
 ```
 
-Expected output:
-```
-Hello from shoppin-goblin!
-```
+Open <http://127.0.0.1:3000>. The HTTP server always binds to loopback. Set
+`SHOPPIN_GOBLIN_PORT` to use another loopback port.
 
-## Development
-
-### Running Quality Checks
+For development, run the Fastify server and a watched Vite build together:
 
 ```bash
-# Run every local quality gate
-./scripts/check-all.sh
-
-# Run tests with coverage
-npm run test:coverage
-
-# Run tests in watch mode
-npm run test:watch
-
-# Run linter
-npm run lint
-
-# Run linter with auto-fix
-npm run lint:fix
-
-# Format code
-npm run format
-
-# Build project
-npm run build
+npm run dev
 ```
 
-### Quality Tools
+The browser application and API remain same-origin during development so the
+origin/CSRF boundary is exercised rather than bypassed.
 
-This project includes:
+## Application data
 
-- **Vitest**: Testing framework with 90%+ coverage requirement
-- **ESLint**: JavaScript/TypeScript linter
-- **Prettier**: Code formatter
-- **TypeScript**: Static type checker
-- **npm audit**: Dependency vulnerability scanner
+The SQLite file defaults to the operating system's application-data location:
 
-### Project Structure
+| Platform | Default path |
+| --- | --- |
+| Linux | `$XDG_DATA_HOME/shoppin-goblin/shopping.sqlite`, or `~/.local/share/shoppin-goblin/shopping.sqlite` |
+| macOS | `~/Library/Application Support/ShoppinGoblin/shopping.sqlite` |
+| Windows | `%LOCALAPPDATA%\ShoppinGoblin\shopping.sqlite` |
 
-```
-shoppin-goblin/
-├── src/                  # Source code
-│   └── index.ts
-├── tests/                # Test suite
-│   └── index.test.ts
-├── scripts/              # Quality control scripts
-├── .github/workflows/    # CI/CD pipelines
-├── .claude/              # AI subagents and skills
-├── package.json          # Dependencies and scripts
-├── tsconfig.json         # TypeScript configuration
-├── vitest.config.mts     # Vitest and coverage configuration
-├── eslint.config.js      # ESLint flat configuration
-└── .prettierrc           # Prettier configuration
-```
+Set `SHOPPIN_GOBLIN_DATABASE_PATH` to an explicit file for development or
+backup workflows. The parent directory is created automatically. Do not put the
+database in a web-served directory; it contains private wishlist notes.
 
-### Testing
+## MCP server
+
+Build and start the stdio server with:
 
 ```bash
-# Run tests
+npm run --silent mcp
+```
+
+See [docs/mcp.md](docs/mcp.md) for client configuration, tools, envelopes, and
+safety behavior.
+
+## Quality and acceptance commands
+
+```bash
+npm run typecheck
 npm test
-
-# Run tests with coverage
-npm run test:coverage
-
-# Run tests in watch mode
-npm run test:watch
+npm run test:e2e
+npm run build
+./scripts/check-all.sh
+pre-commit run --all-files
 ```
 
-### Code Quality
+`npm run test:e2e` builds the production application, starts it on loopback,
+runs the browser lifecycle, and spawns real MCP child processes over stdio. On a
+fresh Linux workstation, install Playwright's Chromium dependencies once:
 
-This project maintains MAXIMUM QUALITY standards:
+```bash
+npx playwright install --with-deps chromium
+```
 
-- **Test Coverage**: ≥90% required
-- **Type Coverage**: 100% type safety with strict TypeScript
-- **All Linters**: Must pass with zero violations
-- **Code Style**: Enforced by Prettier
+## Architecture
+
+```text
+src/
+├── domain/          strict wishlist schemas and types
+├── application/     adapter-independent item service and repository port
+├── infrastructure/  SQLite migrations, repository, and application-data paths
+└── presentation/
+    ├── http/        loopback Fastify API and production static host
+    ├── mcp/         official MCP SDK server over stdio
+    └── web/         accessible React wishlist/editor
+```
+
+The item lifecycle and its evidence are mapped in
+[docs/acceptance.md](docs/acceptance.md). Architecture and deletion-boundary
+choices are recorded in [docs/decisions.md](docs/decisions.md).
+
+## Privacy and safety
+
+- Fastify logging is disabled for this private local application.
+- Notes are accepted only in request bodies or MCP arguments, never URLs.
+- Idempotency receipts store payload hashes and resource metadata, not payloads.
+- Mutating HTTP requests require a same-origin loopback `Origin` and an
+  `Idempotency-Key` header.
+- The product does not place orders or contact sellers.
 
 ## License
 
-MIT License
+MIT
 
 ## Attribution
 
-Generated with [Start Green Stay Green](https://github.com/Geoffe-Ga/start_green_stay_green)
-- Maximum quality TypeScript projects from day one.
+The project scaffold was generated with
+[Start Green Stay Green](https://github.com/Geoffe-Ga/start_green_stay_green).
