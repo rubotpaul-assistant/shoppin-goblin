@@ -51,7 +51,7 @@ database in a web-served directory; it contains private wishlist notes.
 Build and start the stdio server with:
 
 ```bash
-npm run mcp
+npm run --silent mcp
 ```
 
 See [docs/mcp.md](docs/mcp.md) for client configuration, tools, envelopes, and

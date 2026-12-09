@@ -189,7 +189,7 @@ export function WishlistApp({ api }: WishlistAppProperties): ReactElement {
           </p>
 
           <form onSubmit={submit}>
-            <fieldset className="editor-fields" disabled={saving}>
+            <fieldset className="editor-fields" disabled={saving || loading}>
               <label>
                 Title <span aria-hidden="true">*</span>
                 <input

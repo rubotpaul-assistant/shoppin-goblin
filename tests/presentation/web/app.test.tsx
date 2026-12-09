@@ -31,6 +31,38 @@ describe("wishlist web app", () => {
     expect(screen.getByLabelText("0 active items")).toBeTruthy();
   });
 
+  it("keeps creation disabled until the initial list is authoritative", async () => {
+    const api = new FakeItemApi();
+    let releaseList = (): void => undefined;
+    api.listGate = new Promise((resolve) => {
+      releaseList = resolve;
+    });
+    render(<WishlistApp api={api} />);
+
+    expect(
+      (screen.getByLabelText(/Title/u) as HTMLInputElement).matches(
+        ":disabled",
+      ),
+    ).toBe(true);
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Add to wishlist",
+        }) as HTMLButtonElement
+      ).matches(":disabled"),
+    ).toBe(true);
+
+    await act(async () => {
+      releaseList();
+    });
+    await screen.findByText("Room for one good idea");
+    expect(
+      (screen.getByLabelText(/Title/u) as HTMLInputElement).matches(
+        ":disabled",
+      ),
+    ).toBe(false);
+  });
+
   it("creates an item from the accessible editor", async () => {
     const api = new FakeItemApi();
     const user = userEvent.setup();
@@ -255,12 +287,14 @@ class FakeItemApi implements ItemApi {
   public readonly deleteCalls: string[] = [];
   public createError: Error | null = null;
   public listError: unknown = null;
+  public listGate: Promise<void> | null = null;
   public archiveError: Error | null = null;
   public updateGate: Promise<void> | null = null;
 
   public constructor(private items: WishlistItem[] = []) {}
 
   public async list(): Promise<WishlistItem[]> {
+    await this.listGate;
     if (this.listError !== null) {
       throw this.listError;
     }

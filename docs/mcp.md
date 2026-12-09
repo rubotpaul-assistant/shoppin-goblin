@@ -8,10 +8,12 @@ Context Protocol TypeScript SDK over stdio. The MCP adapter calls the same
 
 ```bash
 npm ci
-npm run mcp
+npm run --silent mcp
 ```
 
-`npm run mcp` builds the server and keeps stdout reserved for MCP frames. Set
+`npm run --silent mcp` builds the server and keeps stdout reserved for MCP
+frames. The outer `--silent` is required because npm otherwise writes its
+script banner to stdout before the transport starts. Set
 `SHOPPIN_GOBLIN_DATABASE_PATH` to share an explicit SQLite file with the browser
 application. Otherwise both surfaces resolve the same operating-system default
 documented in the repository README.
