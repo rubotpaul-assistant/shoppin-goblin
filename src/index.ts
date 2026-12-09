@@ -5,6 +5,7 @@ export {
   type ItemWriteResult,
   type ServiceResult,
 } from "./application/item-service";
+export { normalizeSourceUrl } from "./application/link-normalization";
 export {
   ITEM_PRIORITIES,
   ITEM_STATUSES,

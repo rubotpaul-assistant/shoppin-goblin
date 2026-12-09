@@ -1,0 +1,41 @@
+import { describe, expect, it } from "vitest";
+
+import { normalizeSourceUrl } from "../../src/application/link-normalization";
+
+describe("source URL normalization", () => {
+  it("canonicalizes origin, fragment, and known tracking parameters", () => {
+    expect(
+      normalizeSourceUrl(
+        "https://EXAMPLE.com:443/a?utm_source=x&variant=red#frag",
+      ),
+    ).toBe("https://example.com/a?variant=red");
+  });
+
+  it("preserves meaningful unknown parameters while sorting deterministically", () => {
+    expect(
+      normalizeSourceUrl(
+        "http://Example.COM:80/product?size=10&variant=red&size=9&FBCLID=gone",
+      ),
+    ).toBe("http://example.com/product?size=10&size=9&variant=red");
+  });
+
+  it("keeps different product variants distinct", () => {
+    expect(normalizeSourceUrl("https://example.com/a?variant=red")).not.toBe(
+      normalizeSourceUrl("https://example.com/a?variant=blue"),
+    );
+  });
+
+  it("normalizes a terminal DNS dot before later network-policy checks", () => {
+    expect(normalizeSourceUrl("https://Example.com./a")).toBe(
+      "https://example.com/a",
+    );
+  });
+
+  it.each([
+    "not a URL",
+    "ftp://example.com/product",
+    "https://user:secret@example.com/product",
+  ])("rejects a source URL outside the ingestion boundary: %s", (input) => {
+    expect(() => normalizeSourceUrl(input)).toThrow(/source url/i);
+  });
+});
