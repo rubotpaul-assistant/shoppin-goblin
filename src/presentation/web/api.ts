@@ -9,6 +9,11 @@ interface ListResult {
   readonly nextCursor: string | null;
 }
 
+interface DeletionReceipt {
+  readonly id: string;
+  readonly deleted: true;
+}
+
 const PAGE_LIMIT = 100;
 
 export interface ItemApi {
@@ -17,6 +22,15 @@ export interface ItemApi {
   update(id: string, input: ItemPatch): Promise<WishlistItem>;
   archive(id: string): Promise<WishlistItem>;
   delete(id: string): Promise<void>;
+}
+
+export class ItemDeletedError extends Error {
+  public constructor(public readonly itemId: string) {
+    super(
+      "This wishlist item was deleted by another client; the list has been refreshed.",
+    );
+    this.name = "ItemDeletedError";
+  }
 }
 
 export class HttpItemApi implements ItemApi {
@@ -37,23 +51,33 @@ export class HttpItemApi implements ItemApi {
     return items;
   }
 
-  public create(input: CreateItem): Promise<WishlistItem> {
-    return this.mutation<WishlistItem>("/api/items", "POST", input);
-  }
-
-  public update(id: string, input: ItemPatch): Promise<WishlistItem> {
-    return this.mutation<WishlistItem>(
-      `/api/items/${encodeURIComponent(id)}`,
-      "PATCH",
-      input,
+  public async create(input: CreateItem): Promise<WishlistItem> {
+    return requireWishlistItem(
+      await this.mutation<WishlistItem | DeletionReceipt>(
+        "/api/items",
+        "POST",
+        input,
+      ),
     );
   }
 
-  public archive(id: string): Promise<WishlistItem> {
-    return this.mutation<WishlistItem>(
-      `/api/items/${encodeURIComponent(id)}/archive`,
-      "POST",
-      {},
+  public async update(id: string, input: ItemPatch): Promise<WishlistItem> {
+    return requireWishlistItem(
+      await this.mutation<WishlistItem | DeletionReceipt>(
+        `/api/items/${encodeURIComponent(id)}`,
+        "PATCH",
+        input,
+      ),
+    );
+  }
+
+  public async archive(id: string): Promise<WishlistItem> {
+    return requireWishlistItem(
+      await this.mutation<WishlistItem | DeletionReceipt>(
+        `/api/items/${encodeURIComponent(id)}/archive`,
+        "POST",
+        {},
+      ),
     );
   }
 
@@ -86,6 +110,15 @@ export class HttpItemApi implements ItemApi {
     this.pendingMutationKeys.delete(signature);
     return result;
   }
+}
+
+function requireWishlistItem(
+  result: WishlistItem | DeletionReceipt,
+): WishlistItem {
+  if ("deleted" in result) {
+    throw new ItemDeletedError(result.id);
+  }
+  return result;
 }
 
 async function request<Data>(path: string, init?: RequestInit): Promise<Data> {

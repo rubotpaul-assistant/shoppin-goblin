@@ -7,7 +7,7 @@ import {
   type ItemPatch,
   type WishlistItem,
 } from "../../domain/wishlist-item";
-import type { ItemApi } from "./api";
+import { ItemDeletedError, type ItemApi } from "./api";
 
 const EDITABLE_STATUSES = ITEM_STATUSES.filter(
   (status) => status !== "purchased" && status !== "archived",
@@ -97,6 +97,15 @@ export function WishlistApp({ api }: WishlistAppProperties): ReactElement {
         setNotice(editingId === null ? "Item added." : "Changes saved.");
       })
       .catch((reason: unknown) => {
+        if (reason instanceof ItemDeletedError) {
+          setItems((current) =>
+            current.filter((item) => item.id !== reason.itemId),
+          );
+          if (editingId === reason.itemId) {
+            setEditingId(null);
+            setForm(EMPTY_FORM);
+          }
+        }
         setError(messageFor(reason));
       })
       .finally(() => {

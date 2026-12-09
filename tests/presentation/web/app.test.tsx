@@ -16,7 +16,10 @@ import type {
   WishlistItem,
 } from "../../../src/domain/wishlist-item";
 import { WishlistApp } from "../../../src/presentation/web/app";
-import type { ItemApi } from "../../../src/presentation/web/api";
+import {
+  ItemDeletedError,
+  type ItemApi,
+} from "../../../src/presentation/web/api";
 
 afterEach(cleanup);
 
@@ -214,6 +217,22 @@ describe("wishlist web app", () => {
     );
   });
 
+  it("removes an item when a retry returns its deletion receipt", async () => {
+    const api = new FakeItemApi([item({ title: "Camp chair" })]);
+    api.updateError = new ItemDeletedError("item_one");
+    const user = userEvent.setup();
+    render(<WishlistApp api={api} />);
+    await screen.findByRole("heading", { name: "Camp chair" });
+
+    await user.click(screen.getByRole("button", { name: "Edit Camp chair" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(await screen.findByText("Room for one good idea")).toBeTruthy();
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "deleted by another client",
+    );
+  });
+
   it("validates a blank title and can cancel editing", async () => {
     const api = new FakeItemApi([item({ title: "Camp chair" })]);
     const user = userEvent.setup();
@@ -290,6 +309,7 @@ class FakeItemApi implements ItemApi {
   public listGate: Promise<void> | null = null;
   public archiveError: Error | null = null;
   public updateGate: Promise<void> | null = null;
+  public updateError: Error | null = null;
 
   public constructor(private items: WishlistItem[] = []) {}
 
@@ -313,6 +333,9 @@ class FakeItemApi implements ItemApi {
 
   public async update(id: string, patch: ItemPatch): Promise<WishlistItem> {
     await this.updateGate;
+    if (this.updateError !== null) {
+      throw this.updateError;
+    }
     this.updateCalls.push({ id, patch });
     const current = this.items.find((candidate) => candidate.id === id);
     if (current === undefined) {

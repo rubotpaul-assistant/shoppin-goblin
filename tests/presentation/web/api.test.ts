@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { CreateItem } from "../../../src/domain/wishlist-item";
-import { HttpItemApi } from "../../../src/presentation/web/api";
+import {
+  HttpItemApi,
+  ItemDeletedError,
+} from "../../../src/presentation/web/api";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -116,6 +119,34 @@ describe("wishlist HTTP client", () => {
       "ui_changed-key",
     ]);
     expect(randomUUID).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects deletion receipts as items and rotates the completed key", async () => {
+    const fetchMock = mockFetch({
+      ok: true,
+      data: { id: "item_deleted", deleted: true },
+    });
+    const randomUUID = vi
+      .fn()
+      .mockReturnValueOnce("deleted-key")
+      .mockReturnValueOnce("replacement-key");
+    vi.stubGlobal("crypto", { randomUUID });
+    const api = new HttpItemApi();
+
+    await expect(api.create(CREATE_ITEM)).rejects.toEqual(
+      new ItemDeletedError("item_deleted"),
+    );
+    await expect(api.create(CREATE_ITEM)).rejects.toBeInstanceOf(
+      ItemDeletedError,
+    );
+
+    const keys = fetchMock.mock.calls.map(
+      (call) =>
+        ((call[1] as RequestInit).headers as Record<string, string>)[
+          "Idempotency-Key"
+        ],
+    );
+    expect(keys).toEqual(["ui_deleted-key", "ui_replacement-key"]);
   });
 
   it.each([
