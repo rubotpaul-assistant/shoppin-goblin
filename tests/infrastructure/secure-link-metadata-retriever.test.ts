@@ -187,6 +187,17 @@ describe("secure link metadata retriever", () => {
     ).rejects.toMatchObject({ code: "INVALID_REDIRECT" });
   });
 
+  it("classifies a malformed Location header as an invalid redirect", async () => {
+    const retriever = new SecureLinkMetadataRetriever({
+      resolver: publicResolver,
+      transport: new ScriptedTransport([redirectResponse("http://[invalid")]),
+    });
+
+    await expect(
+      retriever.retrieve("https://merchant.test/item"),
+    ).rejects.toMatchObject({ code: "INVALID_REDIRECT" });
+  });
+
   it("enforces the total deadline during DNS resolution", async () => {
     const expiredBeforeResolution = new SecureLinkMetadataRetriever({
       resolver: publicResolver,
@@ -229,6 +240,54 @@ describe("secure link metadata retriever", () => {
       imageUrl: null,
       finalUrl: "https://merchant.test/item",
     });
+  });
+
+  it("parses malformed repeated tags in bounded linear work", async () => {
+    const malformedDocument = `<html><head>${"<meta ".repeat(40_000)}</head></html>`;
+    const retriever = new SecureLinkMetadataRetriever({
+      resolver: publicResolver,
+      transport: new ScriptedTransport([htmlResponse(malformedDocument)]),
+    });
+    const startedAt = performance.now();
+
+    await expect(
+      retriever.retrieve("https://merchant.test/item"),
+    ).resolves.toMatchObject({ title: null, description: null });
+    expect(performance.now() - startedAt).toBeLessThan(1_000);
+  });
+
+  it("decodes metadata using the declared response charset", async () => {
+    const response = htmlResponse("");
+    const retriever = new SecureLinkMetadataRetriever({
+      resolver: publicResolver,
+      transport: new ScriptedTransport([
+        {
+          ...response,
+          contentType: "text/html; charset=iso-8859-1",
+          body: Buffer.from("<title>Caf\xe9</title>", "latin1"),
+        },
+      ]),
+    });
+
+    await expect(
+      retriever.retrieve("https://merchant.test/item"),
+    ).resolves.toMatchObject({ title: "Café" });
+  });
+
+  it("falls back to UTF-8 for an unsupported declared charset", async () => {
+    const retriever = new SecureLinkMetadataRetriever({
+      resolver: publicResolver,
+      transport: new ScriptedTransport([
+        {
+          ...htmlResponse("<title>Trail mug</title>"),
+          contentType: "text/html; charset=not-a-real-charset",
+        },
+      ]),
+    });
+
+    await expect(
+      retriever.retrieve("https://merchant.test/item"),
+    ).resolves.toMatchObject({ title: "Trail mug" });
   });
 });
 

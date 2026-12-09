@@ -42,11 +42,9 @@ describe("wishlist web app", () => {
     });
     render(<WishlistApp api={api} />);
 
-    expect(
-      (screen.getByLabelText(/Title/u) as HTMLInputElement).matches(
-        ":disabled",
-      ),
-    ).toBe(true);
+    const editorFields = screen.getByLabelText(/Title/u).closest("fieldset");
+    expect(editorFields).not.toBeNull();
+    expect((editorFields as HTMLFieldSetElement).disabled).toBe(true);
     expect(
       (
         screen.getByRole("button", {
@@ -115,6 +113,67 @@ describe("wishlist web app", () => {
         /hostname fallback because metadata was unavailable/u,
       ),
     ).toBeTruthy();
+  });
+
+  it("locks conflicting interactions while a link save is pending", async () => {
+    const api = new FakeItemApi([item({ title: "Camp chair" })]);
+    let releaseSaveLink = (): void => undefined;
+    api.saveLinkGate = new Promise((resolve) => {
+      releaseSaveLink = resolve;
+    });
+    render(<WishlistApp api={api} />);
+    await screen.findByRole("heading", { name: "Camp chair" });
+
+    const linkInput = screen.getByLabelText("Save a product link");
+    fireEvent.change(linkInput, {
+      target: { value: "https://example.test/item" },
+    });
+    fireEvent.submit(linkInput.closest("form") as HTMLFormElement);
+    await screen.findByRole("button", { name: "Checking link…" });
+
+    expect(
+      (screen.getByLabelText(/Title/u) as HTMLInputElement).matches(
+        ":disabled",
+      ),
+    ).toBe(true);
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Edit Camp chair",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+
+    await act(async () => {
+      releaseSaveLink();
+    });
+    await screen.findByRole("heading", { name: "example.test" });
+  });
+
+  it("keeps a duplicate archived link out of the active wishlist", async () => {
+    const api = new FakeItemApi();
+    api.saveLinkResult = item({
+      id: "item_archived",
+      title: "Archived chair",
+      sourceUrl: "https://example.test/item",
+      status: "archived",
+    });
+    const user = userEvent.setup();
+    render(<WishlistApp api={api} />);
+    await screen.findByText("Room for one good idea");
+
+    await user.type(
+      screen.getByLabelText("Save a product link"),
+      "https://example.test/item",
+    );
+    await user.click(screen.getByRole("button", { name: "Save link" }));
+
+    expect(
+      await screen.findByText("That link is already saved in your archived items."),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("heading", { name: "Archived chair" }),
+    ).toBeNull();
   });
 
   it("loads an item into the editor and persists changes", async () => {
@@ -397,6 +456,8 @@ class FakeItemApi implements ItemApi {
   public archiveGate: Promise<void> | null = null;
   public deleteGate: Promise<void> | null = null;
   public updateGate: Promise<void> | null = null;
+  public saveLinkGate: Promise<void> | null = null;
+  public saveLinkResult: WishlistItem | null = null;
   public updateError: Error | null = null;
 
   public constructor(private items: WishlistItem[] = []) {}
@@ -420,7 +481,11 @@ class FakeItemApi implements ItemApi {
   }
 
   public async saveLink(sourceUrl: string): Promise<WishlistItem> {
+    await this.saveLinkGate;
     this.saveLinkCalls.push(sourceUrl);
+    if (this.saveLinkResult !== null) {
+      return this.saveLinkResult;
+    }
     const normalizedUrl = new URL(sourceUrl).toString();
     const created = item({
       id: "item_link",

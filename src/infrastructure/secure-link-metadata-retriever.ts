@@ -77,8 +77,9 @@ export class SecureLinkMetadataRetriever implements LinkMetadataRetriever {
           );
         }
         currentUrl = parseRetrievalUrl(
-          new URL(response.location, currentUrl).toString(),
+          response.location,
           "INVALID_REDIRECT",
+          currentUrl,
         );
         continue;
       }
@@ -96,7 +97,7 @@ export class SecureLinkMetadataRetriever implements LinkMetadataRetriever {
         );
       }
 
-      return parseMetadata(response.body, currentUrl);
+      return parseMetadata(response.body, response.contentType, currentUrl);
     }
   }
 
@@ -199,7 +200,7 @@ export class NodeLinkHttpTransport implements LinkHttpTransport {
         const location = firstHeader(response.headers.location);
         const contentType = firstHeader(response.headers["content-type"]);
         if (isRedirect(statusCode)) {
-          response.resume();
+          response.destroy();
           succeed({
             statusCode,
             location,
@@ -309,11 +310,16 @@ function isHtmlContentType(contentType: string | null): boolean {
   return mediaType === "text/html" || mediaType === "application/xhtml+xml";
 }
 
-function parseMetadata(body: Uint8Array, finalUrl: URL): RetrievedLinkMetadata {
-  const html = Buffer.from(body).toString("utf8");
-  const meta = readMetaElements(html);
+function parseMetadata(
+  body: Uint8Array,
+  contentType: string | null,
+  finalUrl: URL,
+): RetrievedLinkMetadata {
+  const html = decodeDocument(body, contentType);
+  const documentMetadata = readDocumentMetadata(html);
+  const meta = documentMetadata.meta;
   const title = boundedText(
-    meta.get("property:og:title") ?? readTitleElement(html),
+    meta.get("property:og:title") ?? documentMetadata.title,
     500,
   );
   const description = boundedText(
@@ -332,35 +338,181 @@ function parseMetadata(body: Uint8Array, finalUrl: URL): RetrievedLinkMetadata {
   };
 }
 
-function readMetaElements(html: string): ReadonlyMap<string, string> {
-  const values = new Map<string, string>();
-  for (const match of html.matchAll(/<meta\b[^>]*>/giu)) {
-    const attributes = readAttributes(match[0]);
-    const keyName = attributes.get("property") ?? attributes.get("name");
-    const keyType = attributes.has("property") ? "property" : "name";
-    const content = attributes.get("content");
-    if (keyName !== undefined && content !== undefined) {
-      values.set(`${keyType}:${keyName.toLowerCase()}`, content);
-    }
+function decodeDocument(body: Uint8Array, contentType: string | null): string {
+  const declaredCharset = contentType?.match(
+    /(?:^|;)\s*charset\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s;]+))/iu,
+  );
+  const charset =
+    declaredCharset?.[1] ??
+    declaredCharset?.[2] ??
+    declaredCharset?.[3] ??
+    "utf-8";
+  try {
+    return new TextDecoder(charset).decode(body);
+  } catch {
+    return new TextDecoder("utf-8").decode(body);
   }
-  return values;
 }
 
-function readAttributes(element: string): ReadonlyMap<string, string> {
-  const attributes = new Map<string, string>();
-  const expression =
-    /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/gu;
-  for (const match of element.matchAll(expression)) {
-    const name = match[1]?.toLowerCase();
-    if (name !== undefined && name !== "meta") {
-      attributes.set(name, match[2] ?? match[3] ?? match[4] ?? "");
+interface DocumentMetadata {
+  readonly meta: ReadonlyMap<string, string>;
+  readonly title: string | null;
+}
+
+function readDocumentMetadata(html: string): DocumentMetadata {
+  const values = new Map<string, string>();
+  const lowerHtml = html.toLowerCase();
+  let title: string | null = null;
+  let cursor = 0;
+
+  while (cursor < html.length) {
+    const opening = html.indexOf("<", cursor);
+    if (opening < 0) {
+      break;
     }
+    const nameStart = skipAsciiWhitespace(html, opening + 1);
+    const nameEnd = readTagNameEnd(html, nameStart);
+    if (nameEnd === nameStart) {
+      cursor = opening + 1;
+      continue;
+    }
+    const tagName = lowerHtml.slice(nameStart, nameEnd);
+    if (tagName !== "meta" && tagName !== "title") {
+      cursor = nameEnd;
+      continue;
+    }
+
+    const tagEnd = findTagEnd(html, nameEnd);
+    if (tagEnd < 0) {
+      break;
+    }
+    if (tagName === "meta") {
+      const attributes = readAttributes(html, nameEnd, tagEnd);
+      const keyName = attributes.get("property") ?? attributes.get("name");
+      const keyType = attributes.has("property") ? "property" : "name";
+      const content = attributes.get("content");
+      if (keyName !== undefined && content !== undefined) {
+        values.set(`${keyType}:${keyName.toLowerCase()}`, content);
+      }
+      cursor = tagEnd + 1;
+      continue;
+    }
+
+    const closingStart = lowerHtml.indexOf("</title", tagEnd + 1);
+    if (closingStart < 0) {
+      cursor = tagEnd + 1;
+      continue;
+    }
+    const closingNameEnd = closingStart + "</title".length;
+    if (!isTagBoundary(html[closingNameEnd])) {
+      cursor = closingNameEnd;
+      continue;
+    }
+    const closingEnd = findTagEnd(html, closingNameEnd);
+    if (closingEnd < 0) {
+      break;
+    }
+    if (title === null) {
+      title = html.slice(tagEnd + 1, closingStart);
+    }
+    cursor = closingEnd + 1;
+  }
+
+  return { meta: values, title };
+}
+
+function readAttributes(
+  html: string,
+  start: number,
+  end: number,
+): ReadonlyMap<string, string> {
+  const attributes = new Map<string, string>();
+  let cursor = start;
+  while (cursor < end) {
+    cursor = skipAsciiWhitespace(html, cursor);
+    if (cursor >= end || html[cursor] === "/") {
+      break;
+    }
+    const nameStart = cursor;
+    while (cursor < end && !isAttributeNameBoundary(html[cursor])) {
+      cursor += 1;
+    }
+    if (cursor === nameStart) {
+      cursor += 1;
+      continue;
+    }
+    const name = html.slice(nameStart, cursor).toLowerCase();
+    cursor = skipAsciiWhitespace(html, cursor);
+    let value = "";
+    if (html[cursor] === "=") {
+      cursor = skipAsciiWhitespace(html, cursor + 1);
+      const quote = html[cursor];
+      if (quote === '"' || quote === "'") {
+        const valueStart = cursor + 1;
+        cursor = valueStart;
+        while (cursor < end && html[cursor] !== quote) {
+          cursor += 1;
+        }
+        value = html.slice(valueStart, cursor);
+        if (cursor < end) {
+          cursor += 1;
+        }
+      } else {
+        const valueStart = cursor;
+        while (cursor < end && !isUnquotedValueBoundary(html[cursor])) {
+          cursor += 1;
+        }
+        value = html.slice(valueStart, cursor);
+      }
+    }
+    attributes.set(name, value);
   }
   return attributes;
 }
 
-function readTitleElement(html: string): string | null {
-  return /<title\b[^>]*>([\s\S]*?)<\/title>/iu.exec(html)?.[1] ?? null;
+function skipAsciiWhitespace(value: string, start: number): number {
+  let cursor = start;
+  while (cursor < value.length && /[\t\n\f\r ]/u.test(value[cursor] ?? "")) {
+    cursor += 1;
+  }
+  return cursor;
+}
+
+function readTagNameEnd(value: string, start: number): number {
+  let cursor = start;
+  while (cursor < value.length && /[a-z0-9:-]/iu.test(value[cursor] ?? "")) {
+    cursor += 1;
+  }
+  return cursor;
+}
+
+function findTagEnd(value: string, start: number): number {
+  let quote: '"' | "'" | null = null;
+  for (let cursor = start; cursor < value.length; cursor += 1) {
+    const character = value[cursor];
+    if (quote !== null) {
+      if (character === quote) {
+        quote = null;
+      }
+    } else if (character === '"' || character === "'") {
+      quote = character;
+    } else if (character === ">") {
+      return cursor;
+    }
+  }
+  return -1;
+}
+
+function isTagBoundary(value: string | undefined): boolean {
+  return value === undefined || /[\t\n\f\r />]/u.test(value);
+}
+
+function isAttributeNameBoundary(value: string | undefined): boolean {
+  return value === undefined || /[\t\n\f\r =/>]/u.test(value);
+}
+
+function isUnquotedValueBoundary(value: string | undefined): boolean {
+  return value === undefined || /[\t\n\f\r >]/u.test(value);
 }
 
 function boundedText(
@@ -428,9 +580,12 @@ function normalizeMetadataUrl(value: string | null, base: URL): string | null {
 function parseRetrievalUrl(
   value: string,
   failureCode: "INVALID_REDIRECT",
+  base?: URL,
 ): URL {
   try {
-    return new URL(normalizeSourceUrl(value));
+    const absoluteUrl =
+      base === undefined ? value : new URL(value, base).toString();
+    return new URL(normalizeSourceUrl(absoluteUrl));
   } catch {
     throw new LinkRetrievalError(
       failureCode,

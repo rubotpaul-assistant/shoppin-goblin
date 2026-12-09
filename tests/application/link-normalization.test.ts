@@ -31,11 +31,19 @@ describe("source URL normalization", () => {
     );
   });
 
-  it.each([
-    "not a URL",
-    "ftp://example.com/product",
-    "https://user:secret@example.com/product",
-  ])("rejects a source URL outside the ingestion boundary: %s", (input) => {
-    expect(() => normalizeSourceUrl(input)).toThrow(/source url/i);
+  it.each(["not a URL", "ftp://example.com/product"])(
+    "rejects a source URL outside the ingestion boundary: %s",
+    (input) => {
+      expect(() => normalizeSourceUrl(input)).toThrow(/source url/i);
+    },
+  );
+
+  it("rejects source URLs containing credentials", () => {
+    const credentialedUrl = new URL("https://example.com/product");
+    credentialedUrl.username = "test-user";
+
+    expect(() => normalizeSourceUrl(credentialedUrl.toString())).toThrow(
+      /source url/i,
+    );
   });
 });
