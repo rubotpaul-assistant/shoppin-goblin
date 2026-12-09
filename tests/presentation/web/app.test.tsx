@@ -72,10 +72,15 @@ describe("wishlist web app", () => {
     render(<WishlistApp api={api} />);
     await screen.findByText("Room for one good idea");
 
-    await user.type(screen.getByLabelText(/Title/u), "Camp chair");
-    await user.clear(screen.getByLabelText("Quantity"));
-    await user.type(screen.getByLabelText("Quantity"), "2");
-    await user.type(screen.getByLabelText("Private notes"), "Packs small");
+    fireEvent.change(screen.getByLabelText(/Title/u), {
+      target: { value: "Camp chair" },
+    });
+    fireEvent.change(screen.getByLabelText("Quantity"), {
+      target: { value: "2" },
+    });
+    fireEvent.change(screen.getByLabelText("Private notes"), {
+      target: { value: "Packs small" },
+    });
     await user.click(screen.getByRole("button", { name: "Add to wishlist" }));
 
     expect(
@@ -175,6 +180,63 @@ describe("wishlist web app", () => {
     expect(api.archiveCalls).toEqual(["item_one"]);
     expect(api.deleteCalls).toEqual(["item_two"]);
   });
+
+  it("clears the editor when its active item is archived", async () => {
+    const api = new FakeItemApi([item({ title: "Camp chair" })]);
+    const user = userEvent.setup();
+    render(<WishlistApp api={api} />);
+    await screen.findByRole("heading", { name: "Camp chair" });
+
+    await user.click(screen.getByRole("button", { name: "Edit Camp chair" }));
+    await user.click(
+      screen.getByRole("button", { name: "Archive Camp chair" }),
+    );
+
+    expect(await screen.findByText("Room for one good idea")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Add to wishlist" }),
+    ).toBeTruthy();
+  });
+
+  it.each(["archive", "delete"] as const)(
+    "preserves a newer draft when a pending %s completes",
+    async (operation) => {
+      const api = new FakeItemApi([
+        item({ id: "item_one", title: "Camp chair" }),
+        item({ id: "item_two", title: "Trail mug" }),
+      ]);
+      let releaseAction = (): void => undefined;
+      const gate = new Promise<void>((resolve) => {
+        releaseAction = resolve;
+      });
+      if (operation === "archive") {
+        api.archiveGate = gate;
+      } else {
+        api.deleteGate = gate;
+      }
+      const user = userEvent.setup();
+      render(<WishlistApp api={api} />);
+      await screen.findByRole("heading", { name: "Camp chair" });
+
+      await user.click(screen.getByRole("button", { name: `Edit Camp chair` }));
+      await user.click(
+        screen.getByRole("button", {
+          name: `${sentenceCaseForTest(operation)} Camp chair`,
+        }),
+      );
+      await user.click(screen.getByRole("button", { name: "Edit Trail mug" }));
+      const title = screen.getByLabelText(/Title/u) as HTMLInputElement;
+      await user.clear(title);
+      await user.type(title, "Commuter mug");
+
+      await act(async () => {
+        releaseAction();
+      });
+
+      expect(title.value).toBe("Commuter mug");
+      expect(screen.getByRole("button", { name: "Save changes" })).toBeTruthy();
+    },
+  );
 
   it("announces a safe service error and keeps the draft", async () => {
     const api = new FakeItemApi();
@@ -308,6 +370,8 @@ class FakeItemApi implements ItemApi {
   public listError: unknown = null;
   public listGate: Promise<void> | null = null;
   public archiveError: Error | null = null;
+  public archiveGate: Promise<void> | null = null;
+  public deleteGate: Promise<void> | null = null;
   public updateGate: Promise<void> | null = null;
   public updateError: Error | null = null;
 
@@ -349,6 +413,7 @@ class FakeItemApi implements ItemApi {
   }
 
   public async archive(id: string): Promise<WishlistItem> {
+    await this.archiveGate;
     if (this.archiveError !== null) {
       throw this.archiveError;
     }
@@ -361,9 +426,14 @@ class FakeItemApi implements ItemApi {
   }
 
   public async delete(id: string): Promise<void> {
+    await this.deleteGate;
     this.deleteCalls.push(id);
     this.items = this.items.filter((candidate) => candidate.id !== id);
   }
+}
+
+function sentenceCaseForTest(value: string): string {
+  return `${value.charAt(0).toUpperCase()}${value.slice(1)}`;
 }
 
 function item(overrides: Partial<WishlistItem> = {}): WishlistItem {

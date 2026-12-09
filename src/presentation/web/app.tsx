@@ -1,4 +1,10 @@
-import { useEffect, useState, type FormEvent, type ReactElement } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactElement,
+} from "react";
 
 import {
   ITEM_PRIORITIES,
@@ -49,6 +55,7 @@ export function WishlistApp({ api }: WishlistAppProperties): ReactElement {
   const [items, setItems] = useState<WishlistItem[]>([]);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const editingIdRef = useRef<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -92,8 +99,7 @@ export function WishlistApp({ api }: WishlistAppProperties): ReactElement {
     operation
       .then((savedItem) => {
         setItems((current) => upsertItem(current, savedItem));
-        setForm(EMPTY_FORM);
-        setEditingId(null);
+        clearEditor();
         setNotice(editingId === null ? "Item added." : "Changes saved.");
       })
       .catch((reason: unknown) => {
@@ -101,10 +107,7 @@ export function WishlistApp({ api }: WishlistAppProperties): ReactElement {
           setItems((current) =>
             current.filter((item) => item.id !== reason.itemId),
           );
-          if (editingId === reason.itemId) {
-            setEditingId(null);
-            setForm(EMPTY_FORM);
-          }
+          clearEditorFor(reason.itemId);
         }
         setError(messageFor(reason));
       })
@@ -114,6 +117,7 @@ export function WishlistApp({ api }: WishlistAppProperties): ReactElement {
   }
 
   function beginEdit(item: WishlistItem): void {
+    editingIdRef.current = item.id;
     setEditingId(item.id);
     setForm(itemToForm(item));
     setError(null);
@@ -121,8 +125,7 @@ export function WishlistApp({ api }: WishlistAppProperties): ReactElement {
   }
 
   function cancelEdit(): void {
-    setEditingId(null);
-    setForm(EMPTY_FORM);
+    clearEditor();
     setError(null);
     setNotice("Editing cancelled.");
   }
@@ -134,6 +137,7 @@ export function WishlistApp({ api }: WishlistAppProperties): ReactElement {
         setItems((current) =>
           current.filter((candidate) => candidate.id !== item.id),
         );
+        clearEditorFor(item.id);
         setNotice(`${item.title} archived.`);
       },
       setError,
@@ -147,14 +151,23 @@ export function WishlistApp({ api }: WishlistAppProperties): ReactElement {
         setItems((current) =>
           current.filter((candidate) => candidate.id !== item.id),
         );
-        if (editingId === item.id) {
-          setEditingId(null);
-          setForm(EMPTY_FORM);
-        }
+        clearEditorFor(item.id);
         setNotice(`${item.title} deleted.`);
       },
       setError,
     );
+  }
+
+  function clearEditor(): void {
+    editingIdRef.current = null;
+    setEditingId(null);
+    setForm(EMPTY_FORM);
+  }
+
+  function clearEditorFor(itemId: string): void {
+    if (editingIdRef.current === itemId) {
+      clearEditor();
+    }
   }
 
   return (
