@@ -17,7 +17,37 @@ describe("wishlist HTTP client", () => {
     const items = await new HttpItemApi().list();
 
     expect(items).toEqual([ITEM]);
-    expect(fetchMock).toHaveBeenCalledWith("/api/items", undefined);
+    expect(fetchMock).toHaveBeenCalledWith("/api/items?limit=100", undefined);
+  });
+
+  it("follows every cursor so later items remain accessible", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        response({
+          ok: true,
+          data: { items: [ITEM], nextCursor: "next page" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        response({
+          ok: true,
+          data: {
+            items: [{ ...ITEM, id: "item_two", title: "Trail mug" }],
+            nextCursor: null,
+          },
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const items = await new HttpItemApi().list();
+
+    expect(items.map((item) => item.id)).toEqual(["item_one", "item_two"]);
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/items?limit=100&cursor=next+page",
+      undefined,
+    );
   });
 
   it("sends create, update, archive, and delete mutations safely", async () => {
@@ -59,6 +89,35 @@ describe("wishlist HTTP client", () => {
     });
   });
 
+  it("reuses a mutation key after response loss until the payload changes", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("Response lost"))
+      .mockResolvedValueOnce(response({ ok: true, data: ITEM }))
+      .mockResolvedValueOnce(response({ ok: true, data: ITEM }));
+    const randomUUID = vi
+      .fn()
+      .mockReturnValueOnce("retry-key")
+      .mockReturnValueOnce("changed-key");
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("crypto", { randomUUID });
+    const api = new HttpItemApi();
+
+    await expect(api.create(CREATE_ITEM)).rejects.toThrow("Response lost");
+    await api.create(CREATE_ITEM);
+    await api.create({ ...CREATE_ITEM, title: "Changed title" });
+
+    const keys = fetchMock.mock.calls.map(
+      (call) => (call[1] as RequestInit).headers as Record<string, string>,
+    );
+    expect(keys.map((headers) => headers["Idempotency-Key"])).toEqual([
+      "ui_retry-key",
+      "ui_retry-key",
+      "ui_changed-key",
+    ]);
+    expect(randomUUID).toHaveBeenCalledTimes(2);
+  });
+
   it.each([
     ["non-object payload", "bad", "unreadable response"],
     ["missing data", { ok: true }, "incomplete response"],
@@ -85,14 +144,16 @@ function mockFetch(
   payload: unknown,
   responseOk = true,
 ): ReturnType<typeof vi.fn> {
-  const fetchMock = vi.fn(() =>
-    Promise.resolve({
-      ok: responseOk,
-      json: (): Promise<unknown> => Promise.resolve(payload),
-    }),
-  );
+  const fetchMock = vi.fn(() => Promise.resolve(response(payload, responseOk)));
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
+}
+
+function response(payload: unknown, ok = true) {
+  return {
+    ok,
+    json: (): Promise<unknown> => Promise.resolve(payload),
+  };
 }
 
 const CREATE_ITEM: CreateItem = {

@@ -73,30 +73,25 @@ function migrate(database: DatabaseSync): void {
       applied_at TEXT NOT NULL
     ) STRICT;
   `);
-  const appliedRows = database
-    .prepare("SELECT version FROM schema_migrations")
-    .all();
-  const applied = new Set(
-    appliedRows.flatMap((row) =>
-      typeof row.version === "number" ? [row.version] : [],
-    ),
-  );
   for (const migration of MIGRATIONS) {
-    if (!applied.has(migration.version)) {
-      applyMigration(database, migration);
-    }
+    applyMigration(database, migration);
   }
 }
 
 function applyMigration(database: DatabaseSync, migration: Migration): void {
   database.exec("BEGIN IMMEDIATE");
   try {
-    database.exec(migration.sql);
-    database
-      .prepare(
-        "INSERT INTO schema_migrations(version, name, applied_at) VALUES (?, ?, ?)",
-      )
-      .run(migration.version, migration.name, new Date().toISOString());
+    const applied = database
+      .prepare("SELECT 1 FROM schema_migrations WHERE version = ?")
+      .get(migration.version);
+    if (applied === undefined) {
+      database.exec(migration.sql);
+      database
+        .prepare(
+          "INSERT INTO schema_migrations(version, name, applied_at) VALUES (?, ?, ?)",
+        )
+        .run(migration.version, migration.name, new Date().toISOString());
+    }
     database.exec("COMMIT");
   } catch (error) {
     database.exec("ROLLBACK");

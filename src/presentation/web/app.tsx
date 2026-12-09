@@ -333,9 +333,10 @@ export function WishlistApp({ api }: WishlistAppProperties): ReactElement {
             )}
 
             <label>
-              Tags <span className="hint">Separate with commas</span>
-              <input
+              Tags <span className="hint">One per line</span>
+              <textarea
                 name="tags"
+                rows={2}
                 value={form.tags}
                 onChange={(event) =>
                   setForm({ ...form, tags: event.currentTarget.value })
@@ -471,7 +472,7 @@ function formToItem(form: FormState): CreateItem {
     personalRating:
       form.personalRating === "" ? null : Number(form.personalRating),
     tags: form.tags
-      .split(",")
+      .split(/\r?\n/u)
       .map((tag) => tag.trim())
       .filter((tag) => tag.length > 0),
     status: form.status,
@@ -490,7 +491,7 @@ function itemToForm(item: WishlistItem): FormState {
     priority: item.priority,
     personalRating:
       item.personalRating === null ? "" : String(item.personalRating),
-    tags: item.tags.join(", "),
+    tags: item.tags.join("\n"),
     status: item.status,
   };
 }

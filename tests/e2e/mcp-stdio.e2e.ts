@@ -27,8 +27,12 @@ test("runs the item lifecycle and concurrent idempotency over spawned stdio", as
   const clients: Client[] = [];
 
   try {
-    clients.push(await connectClient(databasePath, "stdio-one"));
-    clients.push(await connectClient(databasePath, "stdio-two"));
+    clients.push(
+      ...(await Promise.all([
+        connectClient(databasePath, "stdio-one"),
+        connectClient(databasePath, "stdio-two"),
+      ])),
+    );
     const tools = await clients[0].listTools();
     expect(tools.tools.map((tool) => tool.name).sort()).toEqual([
       "archive_item",

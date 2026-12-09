@@ -168,7 +168,7 @@ describe("wishlist web app", () => {
         sourceUrl: "https://example.test/chair",
         notes: "Try in person",
         personalRating: 3,
-        tags: ["camping", "summer"],
+        tags: ["home, office", "summer"],
       }),
     ]);
     const user = userEvent.setup();
@@ -182,7 +182,18 @@ describe("wishlist web app", () => {
     expect(
       (screen.getByLabelText("Image link") as HTMLInputElement).value,
     ).toBe("https://example.test/chair.jpg");
-    await user.click(screen.getByRole("button", { name: "Delete Camp chair" }));
+    expect(
+      (screen.getByRole("textbox", { name: /Tags/u }) as HTMLTextAreaElement)
+        .value,
+    ).toBe("home, office\nsummer");
+    await user.clear(screen.getByLabelText(/Title/u));
+    await user.type(screen.getByLabelText(/Title/u), "Trail chair");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(api.updateCalls[0]?.patch.tags).toEqual(["home, office", "summer"]);
+    await user.click(screen.getByRole("button", { name: "Edit Trail chair" }));
+    await user.click(
+      screen.getByRole("button", { name: "Delete Trail chair" }),
+    );
 
     expect(await screen.findByText("Room for one good idea")).toBeTruthy();
     expect(

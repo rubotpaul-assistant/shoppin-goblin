@@ -9,6 +9,8 @@ interface ListResult {
   readonly nextCursor: string | null;
 }
 
+const PAGE_LIMIT = 100;
+
 export interface ItemApi {
   list(): Promise<WishlistItem[]>;
   create(input: CreateItem): Promise<WishlistItem>;
@@ -18,17 +20,29 @@ export interface ItemApi {
 }
 
 export class HttpItemApi implements ItemApi {
+  private readonly pendingMutationKeys = new Map<string, string>();
+
   public async list(): Promise<WishlistItem[]> {
-    const result = await request<ListResult>("/api/items");
-    return result.items;
+    const items: WishlistItem[] = [];
+    let cursor: string | null = null;
+    do {
+      const query = new URLSearchParams({ limit: String(PAGE_LIMIT) });
+      if (cursor !== null) {
+        query.set("cursor", cursor);
+      }
+      const result = await request<ListResult>(`/api/items?${query}`);
+      items.push(...result.items);
+      cursor = result.nextCursor;
+    } while (cursor !== null);
+    return items;
   }
 
   public create(input: CreateItem): Promise<WishlistItem> {
-    return mutation<WishlistItem>("/api/items", "POST", input);
+    return this.mutation<WishlistItem>("/api/items", "POST", input);
   }
 
   public update(id: string, input: ItemPatch): Promise<WishlistItem> {
-    return mutation<WishlistItem>(
+    return this.mutation<WishlistItem>(
       `/api/items/${encodeURIComponent(id)}`,
       "PATCH",
       input,
@@ -36,7 +50,7 @@ export class HttpItemApi implements ItemApi {
   }
 
   public archive(id: string): Promise<WishlistItem> {
-    return mutation<WishlistItem>(
+    return this.mutation<WishlistItem>(
       `/api/items/${encodeURIComponent(id)}/archive`,
       "POST",
       {},
@@ -44,30 +58,34 @@ export class HttpItemApi implements ItemApi {
   }
 
   public async delete(id: string): Promise<void> {
-    await mutation<unknown>(
+    await this.mutation<unknown>(
       `/api/items/${encodeURIComponent(id)}`,
       "DELETE",
       undefined,
     );
   }
-}
 
-async function mutation<Data>(
-  path: string,
-  method: "DELETE" | "PATCH" | "POST",
-  body: unknown,
-): Promise<Data> {
-  const headers: Record<string, string> = {
-    "Idempotency-Key": `ui_${crypto.randomUUID()}`,
-  };
-  if (body !== undefined) {
-    headers["Content-Type"] = "application/json";
+  private async mutation<Data>(
+    path: string,
+    method: "DELETE" | "PATCH" | "POST",
+    body: unknown,
+  ): Promise<Data> {
+    const signature = JSON.stringify([method, path, body]);
+    const key =
+      this.pendingMutationKeys.get(signature) ?? `ui_${crypto.randomUUID()}`;
+    this.pendingMutationKeys.set(signature, key);
+    const headers: Record<string, string> = { "Idempotency-Key": key };
+    if (body !== undefined) {
+      headers["Content-Type"] = "application/json";
+    }
+    const result = await request<Data>(path, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    this.pendingMutationKeys.delete(signature);
+    return result;
   }
-  return request<Data>(path, {
-    method,
-    headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
 }
 
 async function request<Data>(path: string, init?: RequestInit): Promise<Data> {
