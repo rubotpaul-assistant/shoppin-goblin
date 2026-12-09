@@ -35,6 +35,7 @@ Example client configuration after `npm run build`:
 
 | Tool | Purpose | Safety annotation |
 | --- | --- | --- |
+| `shopping_save_link` | Normalize and save a link with bounded retrieval and provenance | idempotent mutation |
 | `create_item` | Create a validated wishlist item | idempotent mutation |
 | `get_item` | Retrieve one stable item ID | read-only |
 | `update_item` | Patch validated item fields | idempotent mutation |

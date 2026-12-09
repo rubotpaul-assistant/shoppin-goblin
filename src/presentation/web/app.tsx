@@ -58,6 +58,8 @@ export function WishlistApp({ api }: WishlistAppProperties): ReactElement {
   const editingIdRef = useRef<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [savingLink, setSavingLink] = useState(false);
+  const [linkUrl, setLinkUrl] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
 
@@ -113,6 +115,35 @@ export function WishlistApp({ api }: WishlistAppProperties): ReactElement {
       })
       .finally(() => {
         setSaving(false);
+      });
+  }
+
+  function submitLink(event: FormEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    setError(null);
+    setNotice("");
+    const sourceUrl = linkUrl.trim();
+    if (sourceUrl.length === 0) {
+      setError("Paste an HTTP or HTTPS link before saving it.");
+      return;
+    }
+    setSavingLink(true);
+    api
+      .saveLink(sourceUrl)
+      .then((savedItem) => {
+        setItems((current) => upsertItem(current, savedItem));
+        setLinkUrl("");
+        setNotice(
+          savedItem.linkProvenance?.retrievalStatus === "failed"
+            ? "Link saved with a hostname fallback because metadata was unavailable."
+            : "Link saved.",
+        );
+      })
+      .catch((reason: unknown) => {
+        setError(messageFor(reason));
+      })
+      .finally(() => {
+        setSavingLink(false);
       });
   }
 
@@ -209,6 +240,26 @@ export function WishlistApp({ api }: WishlistAppProperties): ReactElement {
           <p className="sr-only" aria-live="polite">
             {notice}
           </p>
+
+          {editingId === null && (
+            <form className="link-import" onSubmit={submitLink}>
+              <fieldset disabled={saving || savingLink || loading}>
+                <label>
+                  Save a product link
+                  <input
+                    name="shoppingLink"
+                    type="url"
+                    placeholder="https://"
+                    value={linkUrl}
+                    onChange={(event) => setLinkUrl(event.currentTarget.value)}
+                  />
+                </label>
+                <button className="quiet" type="submit">
+                  {savingLink ? "Checking link…" : "Save link"}
+                </button>
+              </fieldset>
+            </form>
+          )}
 
           <form onSubmit={submit}>
             <fieldset className="editor-fields" disabled={saving || loading}>

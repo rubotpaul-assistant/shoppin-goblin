@@ -12,6 +12,7 @@ import {
 } from "../../../src/application/item-service";
 import type { WishlistItem } from "../../../src/domain/wishlist-item";
 import { openDatabase } from "../../../src/infrastructure/database";
+import { FixtureLinkMetadataRetriever } from "../../../src/infrastructure/fixture-link-metadata-retriever";
 import { SqliteItemRepository } from "../../../src/infrastructure/sqlite-item-repository";
 import { buildHttpApp } from "../../../src/presentation/http/app";
 import { listenOnLoopback } from "../../../src/presentation/http/server";
@@ -29,6 +30,13 @@ describe("wishlist item HTTP API", () => {
       service: new ItemService(new SqliteItemRepository(database), {
         createId: () => "item_01HZZZZZZZZZZZZZZZZZZZZZZZ",
         now: () => new Date("2026-12-09T06:00:00.000Z"),
+        linkMetadataRetriever: new FixtureLinkMetadataRetriever({
+          "https://merchant.test/item": {
+            title: "Merchant item",
+            description: null,
+            imageUrl: null,
+          },
+        }),
       }),
     });
   });
@@ -92,6 +100,28 @@ describe("wishlist item HTTP API", () => {
     expect(deleted.json<ServiceResult<DeletionReceipt>>().data).toEqual({
       id,
       deleted: true,
+    });
+  });
+
+  it("saves a normalized link with provenance through HTTP", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/links",
+      headers: mutationHeaders("save-link"),
+      payload: {
+        sourceUrl: "https://MERCHANT.test:443/item?utm_source=test#description",
+      },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json<ServiceResult<WishlistItem>>().data).toMatchObject({
+      title: "Merchant item",
+      sourceUrl: "https://merchant.test/item",
+      linkProvenance: {
+        retrievalStatus: "succeeded",
+        failureCode: null,
+        fieldSources: { title: "retrieved" },
+      },
     });
   });
 

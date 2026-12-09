@@ -172,6 +172,23 @@ label {
   border: 0;
 }
 
+.link-import {
+  margin-bottom: var(--space-lg);
+  border-bottom: 0.0625rem solid var(--surface-3);
+  padding-bottom: var(--space-lg);
+}
+
+.link-import fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-sm);
+  align-items: end;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 .shell {
   width: min(78rem, calc(100% - var(--space-xl) * 2));
   margin-inline: auto;
@@ -445,6 +462,10 @@ dd {
   }
 
   .field-pair {
+    grid-template-columns: 1fr;
+  }
+
+  .link-import fieldset {
     grid-template-columns: 1fr;
   }
 

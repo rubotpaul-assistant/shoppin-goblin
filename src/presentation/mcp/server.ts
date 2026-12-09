@@ -6,6 +6,7 @@ import {
   type ItemService,
 } from "../../application/item-service";
 import { createItemSchema, itemPatchSchema } from "../../domain/wishlist-item";
+import { saveLinkSchema } from "../../domain/link-provenance";
 
 const idSchema = z.string().trim().min(1).describe("Stable wishlist item ID");
 const idempotencyKeySchema = z
@@ -37,6 +38,21 @@ export function buildMcpServer(options: McpServerOptions): McpServer {
     },
     ({ idempotencyKey, item }) =>
       execute(() => options.service.create(item, idempotencyKey)),
+  );
+
+  server.registerTool(
+    "shopping_save_link",
+    {
+      description:
+        "Save a product link with bounded metadata retrieval and honest provenance",
+      inputSchema: z.strictObject({
+        idempotencyKey: idempotencyKeySchema,
+        link: saveLinkSchema,
+      }),
+      annotations: mutationAnnotations(false),
+    },
+    ({ idempotencyKey, link }) =>
+      execute(() => options.service.saveLink(link, idempotencyKey)),
   );
 
   server.registerTool(
@@ -125,9 +141,9 @@ function mutationAnnotations(destructive: boolean) {
   } as const;
 }
 
-function execute(work: () => object) {
+async function execute(work: () => object | Promise<object>) {
   try {
-    const result = toRecord(work());
+    const result = toRecord(await work());
     return {
       content: [{ type: "text" as const, text: JSON.stringify(result) }],
       structuredContent: result,

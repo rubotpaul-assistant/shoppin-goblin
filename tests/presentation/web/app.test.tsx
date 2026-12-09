@@ -94,6 +94,29 @@ describe("wishlist web app", () => {
     });
   });
 
+  it("saves a link through the dedicated accessible workflow", async () => {
+    const api = new FakeItemApi();
+    const user = userEvent.setup();
+    render(<WishlistApp api={api} />);
+    await screen.findByText("Room for one good idea");
+
+    await user.type(
+      screen.getByLabelText("Save a product link"),
+      "https://example.test/item",
+    );
+    await user.click(screen.getByRole("button", { name: "Save link" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "example.test" }),
+    ).toBeTruthy();
+    expect(api.saveLinkCalls).toEqual(["https://example.test/item"]);
+    expect(
+      await screen.findByText(
+        /hostname fallback because metadata was unavailable/u,
+      ),
+    ).toBeTruthy();
+  });
+
   it("loads an item into the editor and persists changes", async () => {
     const api = new FakeItemApi([item({ title: "Camp chair" })]);
     const user = userEvent.setup();
@@ -362,6 +385,7 @@ describe("wishlist web app", () => {
 });
 
 class FakeItemApi implements ItemApi {
+  public readonly saveLinkCalls: string[] = [];
   public readonly createCalls: CreateItem[] = [];
   public readonly updateCalls: { id: string; patch: ItemPatch }[] = [];
   public readonly archiveCalls: string[] = [];
@@ -391,6 +415,30 @@ class FakeItemApi implements ItemApi {
     }
     this.createCalls.push(input);
     const created = item({ ...input, id: "item_created" });
+    this.items.push(created);
+    return created;
+  }
+
+  public async saveLink(sourceUrl: string): Promise<WishlistItem> {
+    this.saveLinkCalls.push(sourceUrl);
+    const normalizedUrl = new URL(sourceUrl).toString();
+    const created = item({
+      id: "item_link",
+      title: new URL(normalizedUrl).hostname,
+      sourceUrl: normalizedUrl,
+      linkProvenance: {
+        normalizedUrl,
+        finalUrl: null,
+        retrievalStatus: "failed",
+        failureCode: "NETWORK_FAILURE",
+        retrievedAt: "2026-12-09T12:00:00.000Z",
+        fieldSources: {
+          title: "fallback",
+          description: "unavailable",
+          imageUrl: "unavailable",
+        },
+      },
+    });
     this.items.push(created);
     return created;
   }

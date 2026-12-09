@@ -30,6 +30,12 @@ afterEach(async () => {
 });
 
 describe("secure link metadata retriever", () => {
+  it("can be constructed with production dependencies", () => {
+    expect(new SecureLinkMetadataRetriever()).toBeInstanceOf(
+      SecureLinkMetadataRetriever,
+    );
+  });
+
   it("extracts bounded metadata after validating the destination", async () => {
     const transport = new ScriptedTransport([
       htmlResponse(`
@@ -109,6 +115,10 @@ describe("secure link metadata retriever", () => {
       response: { ...htmlResponse("plain"), contentType: "text/plain" },
       code: "INVALID_CONTENT",
     },
+    {
+      response: { ...htmlResponse("plain"), contentType: null },
+      code: "INVALID_CONTENT",
+    },
   ])("reports honest retrieval failure $code", async ({ response, code }) => {
     const retriever = new SecureLinkMetadataRetriever({
       resolver: () =>
@@ -119,6 +129,106 @@ describe("secure link metadata retriever", () => {
     await expect(
       retriever.retrieve("https://merchant.test/item"),
     ).rejects.toMatchObject({ code });
+  });
+
+  it("preserves typed resolver and transport failures", async () => {
+    const typedFailure = new LinkRetrievalError(
+      "TIMEOUT",
+      "Controlled typed failure",
+    );
+    const resolverFailure = new SecureLinkMetadataRetriever({
+      resolver: () => Promise.reject(typedFailure),
+      transport: new ScriptedTransport([]),
+    });
+    await expect(
+      resolverFailure.retrieve("https://merchant.test/item"),
+    ).rejects.toBe(typedFailure);
+
+    const transportFailure = new SecureLinkMetadataRetriever({
+      resolver: publicResolver,
+      transport: { request: async () => Promise.reject(typedFailure) },
+    });
+    await expect(
+      transportFailure.retrieve("https://merchant.test/item"),
+    ).rejects.toBe(typedFailure);
+  });
+
+  it("converts unexpected resolver and transport failures honestly", async () => {
+    const resolverFailure = new SecureLinkMetadataRetriever({
+      resolver: async () => Promise.reject(new Error("DNS internals")),
+      transport: new ScriptedTransport([]),
+    });
+    await expect(
+      resolverFailure.retrieve("https://merchant.test/item"),
+    ).rejects.toMatchObject({ code: "NETWORK_FAILURE" });
+
+    const transportFailure = new SecureLinkMetadataRetriever({
+      resolver: publicResolver,
+      transport: { request: async () => Promise.reject(new Error("socket")) },
+    });
+    await expect(
+      transportFailure.retrieve("https://merchant.test/item"),
+    ).rejects.toMatchObject({ code: "NETWORK_FAILURE" });
+  });
+
+  it("rejects invalid initial and redirected URLs", async () => {
+    const retriever = new SecureLinkMetadataRetriever({
+      resolver: publicResolver,
+      transport: new ScriptedTransport([
+        redirectResponse("ftp://merchant.test/file"),
+      ]),
+    });
+
+    await expect(retriever.retrieve("not a URL")).rejects.toMatchObject({
+      code: "INVALID_REDIRECT",
+    });
+    await expect(
+      retriever.retrieve("https://merchant.test/item"),
+    ).rejects.toMatchObject({ code: "INVALID_REDIRECT" });
+  });
+
+  it("enforces the total deadline during DNS resolution", async () => {
+    const expiredBeforeResolution = new SecureLinkMetadataRetriever({
+      resolver: publicResolver,
+      transport: new ScriptedTransport([]),
+      now: sequenceClock([0, LINK_RETRIEVAL_TIMEOUT_MS + 1]),
+    });
+    await expect(
+      expiredBeforeResolution.retrieve("https://merchant.test/item"),
+    ).rejects.toMatchObject({ code: "TIMEOUT" });
+
+    const resolutionTimeout = new SecureLinkMetadataRetriever({
+      resolver: async () => new Promise(() => undefined),
+      transport: new ScriptedTransport([]),
+      now: sequenceClock([0, LINK_RETRIEVAL_TIMEOUT_MS - 1]),
+    });
+    await expect(
+      resolutionTimeout.retrieve("https://merchant.test/item"),
+    ).rejects.toMatchObject({ code: "TIMEOUT" });
+  });
+
+  it("uses title fallback and treats malformed optional metadata as absent", async () => {
+    const retriever = new SecureLinkMetadataRetriever({
+      resolver: publicResolver,
+      transport: new ScriptedTransport([
+        htmlResponse(`
+          <title>Fallback &#38; &#x52;oad &unknown;</title>
+          <meta property='og:description' content=''>
+          <meta property=og:image content='data:text/plain,no'>
+          <meta property=ignored>
+          <meta content=no-key>
+        `),
+      ]),
+    });
+
+    await expect(
+      retriever.retrieve("https://merchant.test/item"),
+    ).resolves.toEqual({
+      title: "Fallback & Road &unknown;",
+      description: null,
+      imageUrl: null,
+      finalUrl: "https://merchant.test/item",
+    });
   });
 });
 
@@ -148,12 +258,53 @@ describe("node link HTTP transport", () => {
     });
   });
 
+  it("returns redirects without buffering their response body", async () => {
+    const { port } = await listen((_, response) => {
+      response.writeHead(302, {
+        location: "/next",
+        "content-type": "text/plain",
+      });
+      response.end("ignored redirect body");
+    });
+
+    await expect(requestFixture(port)).resolves.toMatchObject({
+      statusCode: 302,
+      location: "/next",
+      body: new Uint8Array(),
+    });
+  });
+
+  it("rejects a response that ignores identity encoding", async () => {
+    const encoded = await listen((_, response) => {
+      response.writeHead(200, {
+        "content-encoding": "gzip",
+        "content-type": "text/html",
+      });
+      response.end("not actually compressed");
+    });
+    await expect(requestFixture(encoded.port)).rejects.toMatchObject({
+      code: "INVALID_CONTENT",
+    });
+  });
+
   it("enforces the supplied request deadline", async () => {
     const { port } = await listen(() => {
       // Intentionally leave the controlled fixture response pending.
     });
 
     await expect(requestFixture(port, 25)).rejects.toMatchObject({
+      code: "TIMEOUT",
+    });
+  });
+
+  it("enforces an absolute deadline while response bytes keep arriving", async () => {
+    const { port } = await listen((_, response) => {
+      response.writeHead(200, { "content-type": "text/html" });
+      const interval = setInterval(() => response.write("x"), 5);
+      response.on("close", () => clearInterval(interval));
+    });
+
+    await expect(requestFixture(port, 30)).rejects.toMatchObject({
       code: "TIMEOUT",
     });
   });
@@ -221,4 +372,15 @@ async function requestFixture(
     timeoutMs,
     maxBodyBytes: MAX_LINK_BODY_BYTES,
   });
+}
+
+function publicResolver(): Promise<
+  readonly [{ readonly address: "93.184.216.34"; readonly family: 4 }]
+> {
+  return Promise.resolve([{ address: "93.184.216.34", family: 4 }]);
+}
+
+function sequenceClock(values: readonly number[]): () => number {
+  let index = 0;
+  return () => values[Math.min(index++, values.length - 1)] ?? 0;
 }

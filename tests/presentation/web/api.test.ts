@@ -92,6 +92,25 @@ describe("wishlist HTTP client", () => {
     });
   });
 
+  it("sends link ingestion through its dedicated idempotent endpoint", async () => {
+    const fetchMock = mockFetch({ ok: true, data: ITEM });
+    vi.stubGlobal("crypto", { randomUUID: () => "link-request" });
+
+    await new HttpItemApi().saveLink("https://example.test/item");
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/links",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ sourceUrl: "https://example.test/item" }),
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": "ui_link-request",
+        },
+      }),
+    );
+  });
+
   it("reuses a mutation key after response loss until the payload changes", async () => {
     const fetchMock = vi
       .fn()

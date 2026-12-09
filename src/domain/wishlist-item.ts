@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import type { LinkProvenance } from "./link-provenance";
+
 export const ITEM_PRIORITIES = ["low", "normal", "high"] as const;
 export const ITEM_STATUSES = [
   "considering",
@@ -82,6 +84,7 @@ export interface WishlistItem extends CreateItem {
   readonly id: string;
   readonly createdAt: string;
   readonly updatedAt: string;
+  readonly linkProvenance?: LinkProvenance;
 }
 
 export function parseCreateItem(input: unknown): CreateItem {

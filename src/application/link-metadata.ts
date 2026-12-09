@@ -1,3 +1,5 @@
+import type { LinkRetrievalFailureCode } from "../domain/link-provenance";
+
 export interface RetrievedLinkMetadata {
   readonly title: string | null;
   readonly description: string | null;
@@ -9,15 +11,7 @@ export interface LinkMetadataRetriever {
   retrieve(sourceUrl: string): Promise<RetrievedLinkMetadata>;
 }
 
-export type LinkRetrievalFailureCode =
-  | "BLOCKED_ADDRESS"
-  | "BODY_TOO_LARGE"
-  | "INVALID_CONTENT"
-  | "INVALID_REDIRECT"
-  | "NETWORK_FAILURE"
-  | "RESPONSE_STATUS"
-  | "TIMEOUT"
-  | "TOO_MANY_REDIRECTS";
+export type { LinkRetrievalFailureCode } from "../domain/link-provenance";
 
 export class LinkRetrievalError extends Error {
   public constructor(

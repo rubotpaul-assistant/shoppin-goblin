@@ -38,3 +38,16 @@ GitHub issues. Commands and outcomes are recorded in each issue's pull request.
 - [ ] MCP discovery and calls pass through the official SDK transport.
 - [ ] Final diff review has no unresolved findings.
 - [ ] GitHub CI and exact-head review are green before merge.
+
+## Issue #4 requirements
+
+- [ ] Canonical URL normalization deduplicates tracking-only differences while
+      preserving meaningful query variants.
+- [ ] Every DNS answer and redirect destination is validated; connections pin a
+      validated public address.
+- [ ] Retrieval is limited to three redirects, 2 MiB, and ten seconds.
+- [ ] Successful and failed imports persist honest field-level provenance.
+- [ ] Failed retrieval saves a hostname fallback with null unavailable facts.
+- [ ] Duplicate imports reuse the item without refetching or overwriting edits.
+- [ ] Browser, HTTP, and MCP expose the shared save-link workflow.
+- [ ] Tests use deterministic or controlled fixtures rather than live merchants.

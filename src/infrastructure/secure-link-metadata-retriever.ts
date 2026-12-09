@@ -173,23 +173,34 @@ export class NodeLinkHttpTransport implements LinkHttpTransport {
         },
         agent: false,
       });
+      const deadline = setTimeout(
+        () => {
+          request.destroy(
+            new LinkRetrievalError(
+              "TIMEOUT",
+              "The source retrieval exceeded the ten-second limit",
+            ),
+          );
+        },
+        Math.max(1, input.timeoutMs),
+      );
+      const succeed = (response: LinkHttpResponse): void => {
+        clearTimeout(deadline);
+        resolve(response);
+      };
+      const fail = (error: Error): void => {
+        clearTimeout(deadline);
+        reject(error);
+      };
 
-      request.setTimeout(Math.max(1, input.timeoutMs), () => {
-        request.destroy(
-          new LinkRetrievalError(
-            "TIMEOUT",
-            "The source retrieval exceeded the ten-second limit",
-          ),
-        );
-      });
-      request.on("error", reject);
+      request.on("error", fail);
       request.on("response", (response) => {
         const statusCode = response.statusCode ?? 0;
         const location = firstHeader(response.headers.location);
         const contentType = firstHeader(response.headers["content-type"]);
         if (isRedirect(statusCode)) {
           response.resume();
-          resolve({
+          succeed({
             statusCode,
             location,
             contentType,
@@ -205,18 +216,18 @@ export class NodeLinkHttpTransport implements LinkHttpTransport {
           contentEncoding !== null &&
           contentEncoding.toLowerCase() !== "identity"
         ) {
-          response.destroy();
-          reject(
+          fail(
             new LinkRetrievalError(
               "INVALID_CONTENT",
               "The source ignored the bounded identity-encoding request",
             ),
           );
+          response.destroy();
           return;
         }
         if (declaredBodyTooLarge(response.headers["content-length"], input)) {
+          fail(bodyTooLargeError());
           response.destroy();
-          reject(bodyTooLargeError());
           return;
         }
 
@@ -225,14 +236,15 @@ export class NodeLinkHttpTransport implements LinkHttpTransport {
         response.on("data", (chunk: Buffer) => {
           byteCount += chunk.byteLength;
           if (byteCount > input.maxBodyBytes) {
-            response.destroy(bodyTooLargeError());
+            fail(bodyTooLargeError());
+            response.destroy();
             return;
           }
           chunks.push(chunk);
         });
-        response.on("error", reject);
+        response.on("error", fail);
         response.on("end", () => {
-          resolve({
+          succeed({
             statusCode,
             location,
             contentType,

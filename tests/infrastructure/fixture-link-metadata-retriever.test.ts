@@ -33,4 +33,12 @@ describe("fixture link metadata retriever", () => {
       retriever.retrieve("https://example.test/private"),
     ).rejects.toMatchObject({ code: "BLOCKED_ADDRESS" });
   });
+
+  it("fails explicitly when a normalized fixture is absent", async () => {
+    const retriever = new FixtureLinkMetadataRetriever({});
+
+    await expect(
+      retriever.retrieve("https://example.test/missing"),
+    ).rejects.toMatchObject({ code: "NETWORK_FAILURE" });
+  });
 });

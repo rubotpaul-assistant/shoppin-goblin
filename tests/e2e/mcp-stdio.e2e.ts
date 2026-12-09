@@ -40,8 +40,29 @@ test("runs the item lifecycle and concurrent idempotency over spawned stdio", as
       "delete_item",
       "get_item",
       "list_items",
+      "shopping_save_link",
       "update_item",
     ]);
+
+    const savedLink = await clients[0].callTool({
+      name: "shopping_save_link",
+      arguments: {
+        idempotencyKey: "stdio-save-link",
+        link: { sourceUrl: "http://127.0.0.1/private" },
+      },
+    });
+    expect(savedLink.structuredContent).toMatchObject({
+      ok: true,
+      data: {
+        title: "127.0.0.1",
+        description: null,
+        imageUrl: null,
+        linkProvenance: {
+          retrievalStatus: "failed",
+          failureCode: "BLOCKED_ADDRESS",
+        },
+      },
+    });
 
     const createArguments = {
       idempotencyKey: "concurrent-create",
