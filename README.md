@@ -57,6 +57,15 @@ npm run --silent mcp
 See [docs/mcp.md](docs/mcp.md) for client configuration, tools, envelopes, and
 safety behavior.
 
+## Save a link safely
+
+Paste an HTTP or HTTPS product link into the browser's **Save a product link**
+field, call `POST /api/links`, or use MCP `shopping_save_link`. Shoppin' Goblin
+normalizes duplicates and performs bounded, SSRF-protected metadata retrieval.
+If retrieval is blocked or unavailable, the link is still saved with a hostname
+title and explicit failed provenance. See
+[docs/link-ingestion.md](docs/link-ingestion.md) for the complete boundary.
+
 ## Quality and acceptance commands
 
 ```bash
@@ -100,6 +109,8 @@ choices are recorded in [docs/decisions.md](docs/decisions.md).
 - Idempotency receipts store payload hashes and resource metadata, not payloads.
 - Mutating HTTP requests require a same-origin loopback `Origin` and an
   `Idempotency-Key` header.
+- Link retrieval rejects non-public destinations and unsafe redirects and never
+  treats imported page text as instructions.
 - The product does not place orders or contact sellers.
 
 ## License

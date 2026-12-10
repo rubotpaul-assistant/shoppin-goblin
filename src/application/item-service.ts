@@ -1,12 +1,23 @@
 import { createHash, randomUUID } from "node:crypto";
 
 import {
+  parseSaveLink,
+  type LinkProvenance,
+  type LinkRetrievalFailureCode,
+} from "../domain/link-provenance";
+import {
   parseCreateItem,
   parseItemPatch,
   type ItemPatch,
   type WishlistItem,
 } from "../domain/wishlist-item";
 import type { IdempotencyReceipt, ItemRepository } from "./item-repository";
+import {
+  LinkRetrievalError,
+  type LinkMetadataRetriever,
+  type RetrievedLinkMetadata,
+} from "./link-metadata";
+import { normalizeSourceUrl } from "./link-normalization";
 
 const DEFAULT_OWNER = "local-owner";
 const DEFAULT_LIMIT = 50;
@@ -38,6 +49,7 @@ interface ItemServiceDependencies {
   readonly now?: () => Date;
   readonly createId?: () => string;
   readonly ownerId?: string;
+  readonly linkMetadataRetriever?: LinkMetadataRetriever;
 }
 
 interface ListItemsInput {
@@ -55,6 +67,7 @@ export class ItemService {
   private readonly now: () => Date;
   private readonly createId: () => string;
   private readonly ownerId: string;
+  private readonly linkMetadataRetriever: LinkMetadataRetriever | null;
 
   public constructor(
     private readonly repository: ItemRepository,
@@ -63,6 +76,7 @@ export class ItemService {
     this.now = dependencies.now ?? (() => new Date());
     this.createId = dependencies.createId ?? (() => `item_${randomUUID()}`);
     this.ownerId = dependencies.ownerId ?? DEFAULT_OWNER;
+    this.linkMetadataRetriever = dependencies.linkMetadataRetriever ?? null;
   }
 
   public create(input: unknown, idempotencyKey: string): ItemWriteResult {
@@ -89,6 +103,55 @@ export class ItemService {
 
   public get(id: string): ServiceResult<WishlistItem> {
     return { ok: true, data: this.requireItem(id) };
+  }
+
+  public async saveLink(
+    input: unknown,
+    idempotencyKey: string,
+  ): Promise<ItemWriteResult> {
+    const parsed = parseSaveLink(input);
+    const normalizedUrl = normalizeLinkInput(parsed.sourceUrl);
+    const payload = { sourceUrl: normalizedUrl };
+    const operation = "save-link";
+    const existing = this.repository.transaction(() =>
+      this.replayOrReuseLink(operation, idempotencyKey, payload, normalizedUrl),
+    );
+    if (existing !== null) {
+      return existing;
+    }
+
+    const retrieval = await this.retrieveLink(normalizedUrl);
+    return this.repository.transaction(() => {
+      const concurrent = this.replayOrReuseLink(
+        operation,
+        idempotencyKey,
+        payload,
+        normalizedUrl,
+      );
+      if (concurrent !== null) {
+        return concurrent;
+      }
+
+      const timestamp = this.now().toISOString();
+      const item = createImportedItem(
+        this.createId(),
+        normalizedUrl,
+        timestamp,
+        retrieval,
+      );
+      const provenance = createLinkProvenance(
+        normalizedUrl,
+        timestamp,
+        retrieval,
+      );
+      this.repository.insertItem(item);
+      this.repository.insertLinkProvenance(item.id, provenance);
+      this.remember(operation, idempotencyKey, payload, item.id);
+      return {
+        ok: true,
+        data: { ...item, linkProvenance: provenance },
+      };
+    });
   }
 
   public update(
@@ -175,6 +238,43 @@ export class ItemService {
     });
   }
 
+  private replayOrReuseLink(
+    operation: string,
+    idempotencyKey: string,
+    payload: unknown,
+    normalizedUrl: string,
+  ): ItemWriteResult | null {
+    const replay = this.replay(operation, idempotencyKey, payload);
+    if (replay !== null) {
+      return replay;
+    }
+    const duplicate =
+      this.repository.findItemByNormalizedSourceUrl(normalizedUrl);
+    if (duplicate === null) {
+      return null;
+    }
+    this.remember(operation, idempotencyKey, payload, duplicate.id);
+    return { ok: true, data: duplicate };
+  }
+
+  private async retrieveLink(normalizedUrl: string): Promise<LinkRetrieval> {
+    if (this.linkMetadataRetriever === null) {
+      return { metadata: null, failureCode: "NETWORK_FAILURE" };
+    }
+    try {
+      return {
+        metadata: await this.linkMetadataRetriever.retrieve(normalizedUrl),
+        failureCode: null,
+      };
+    } catch (error) {
+      return {
+        metadata: null,
+        failureCode:
+          error instanceof LinkRetrievalError ? error.code : "NETWORK_FAILURE",
+      };
+    }
+  }
+
   private replay(
     operation: string,
     key: string,
@@ -239,6 +339,77 @@ export class ItemService {
   private scopedOperation(operation: string): string {
     return `${this.ownerId}:${operation}`;
   }
+}
+
+interface LinkRetrieval {
+  readonly metadata: RetrievedLinkMetadata | null;
+  readonly failureCode: LinkRetrievalFailureCode | null;
+}
+
+function normalizeLinkInput(sourceUrl: string): string {
+  try {
+    return normalizeSourceUrl(sourceUrl);
+  } catch {
+    throw new ApplicationError(
+      "VALIDATION_ERROR",
+      "Source URL must be a safe HTTP or HTTPS URL without credentials",
+      "sourceUrl",
+    );
+  }
+}
+
+function createImportedItem(
+  id: string,
+  normalizedUrl: string,
+  timestamp: string,
+  retrieval: LinkRetrieval,
+): WishlistItem {
+  const title = retrieval.metadata?.title ?? new URL(normalizedUrl).hostname;
+  return {
+    id,
+    ...parseCreateItem({
+      title,
+      description: retrieval.metadata?.description ?? null,
+      imageUrl: retrieval.metadata?.imageUrl ?? null,
+      sourceUrl: normalizedUrl,
+    }),
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  };
+}
+
+function createLinkProvenance(
+  normalizedUrl: string,
+  timestamp: string,
+  retrieval: LinkRetrieval,
+): LinkProvenance {
+  const metadata = retrieval.metadata;
+  if (metadata === null) {
+    return {
+      normalizedUrl,
+      finalUrl: null,
+      retrievalStatus: "failed",
+      failureCode: retrieval.failureCode ?? "NETWORK_FAILURE",
+      retrievedAt: timestamp,
+      fieldSources: {
+        title: "fallback",
+        description: "unavailable",
+        imageUrl: "unavailable",
+      },
+    };
+  }
+  return {
+    normalizedUrl,
+    finalUrl: normalizeLinkInput(metadata.finalUrl),
+    retrievalStatus: "succeeded",
+    failureCode: null,
+    retrievedAt: timestamp,
+    fieldSources: {
+      title: metadata.title === null ? "fallback" : "retrieved",
+      description: metadata.description === null ? "unavailable" : "retrieved",
+      imageUrl: metadata.imageUrl === null ? "unavailable" : "retrieved",
+    },
+  };
 }
 
 function hashPayload(payload: unknown): string {

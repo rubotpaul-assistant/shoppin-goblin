@@ -4,10 +4,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { ItemService } from "../../../src/application/item-service";
 import { openDatabase } from "../../../src/infrastructure/database";
+import { FixtureLinkMetadataRetriever } from "../../../src/infrastructure/fixture-link-metadata-retriever";
 import { SqliteItemRepository } from "../../../src/infrastructure/sqlite-item-repository";
 import { buildMcpServer } from "../../../src/presentation/mcp/server";
 
 const TOOL_NAMES = [
+  "shopping_save_link",
   "create_item",
   "get_item",
   "update_item",
@@ -26,6 +28,13 @@ describe("wishlist item MCP server", () => {
     const service = new ItemService(new SqliteItemRepository(database), {
       createId: () => "item_01HZZZZZZZZZZZZZZZZZZZZZZZ",
       now: () => new Date("2026-12-09T06:00:00.000Z"),
+      linkMetadataRetriever: new FixtureLinkMetadataRetriever({
+        "https://merchant.test/item": {
+          title: "Merchant item",
+          description: null,
+          imageUrl: null,
+        },
+      }),
     });
     server = buildMcpServer({ service });
     client = new Client({ name: "shoppin-goblin-test", version: "1.0.0" });
@@ -109,6 +118,25 @@ describe("wishlist item MCP server", () => {
     expect(deleted.structuredContent).toEqual({
       ok: true,
       data: { id: createdBody.data.id, deleted: true },
+    });
+  });
+
+  it("saves a link through shopping_save_link with provenance", async () => {
+    const result = await client.callTool({
+      name: "shopping_save_link",
+      arguments: {
+        idempotencyKey: "save-link",
+        link: { sourceUrl: "https://merchant.test/item" },
+      },
+    });
+
+    expect(result.structuredContent).toMatchObject({
+      ok: true,
+      data: {
+        title: "Merchant item",
+        sourceUrl: "https://merchant.test/item",
+        linkProvenance: { retrievalStatus: "succeeded" },
+      },
     });
   });
 

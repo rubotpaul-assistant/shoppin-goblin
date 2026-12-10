@@ -58,6 +58,8 @@ export function WishlistApp({ api }: WishlistAppProperties): ReactElement {
   const editingIdRef = useRef<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [savingLink, setSavingLink] = useState(false);
+  const [linkUrl, setLinkUrl] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
 
@@ -113,6 +115,43 @@ export function WishlistApp({ api }: WishlistAppProperties): ReactElement {
       })
       .finally(() => {
         setSaving(false);
+      });
+  }
+
+  function submitLink(event: FormEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    setError(null);
+    setNotice("");
+    const sourceUrl = linkUrl.trim();
+    if (sourceUrl.length === 0) {
+      setError("Paste an HTTP or HTTPS link before saving it.");
+      return;
+    }
+    setSavingLink(true);
+    api
+      .saveLink(sourceUrl)
+      .then((savedItem) => {
+        setItems((current) =>
+          savedItem.status === "archived"
+            ? current.filter((item) => item.id !== savedItem.id)
+            : upsertItem(current, savedItem),
+        );
+        setLinkUrl("");
+        if (savedItem.status === "archived") {
+          setNotice("That link is already saved in your archived items.");
+        } else {
+          setNotice(
+            savedItem.linkProvenance?.retrievalStatus === "failed"
+              ? "Link saved with a hostname fallback because metadata was unavailable."
+              : "Link saved.",
+          );
+        }
+      })
+      .catch((reason: unknown) => {
+        setError(messageFor(reason));
+      })
+      .finally(() => {
+        setSavingLink(false);
       });
   }
 
@@ -194,7 +233,7 @@ export function WishlistApp({ api }: WishlistAppProperties): ReactElement {
                 className="quiet"
                 type="button"
                 onClick={cancelEdit}
-                disabled={saving}
+                disabled={saving || savingLink}
               >
                 Cancel
               </button>
@@ -210,8 +249,31 @@ export function WishlistApp({ api }: WishlistAppProperties): ReactElement {
             {notice}
           </p>
 
+          {editingId === null && (
+            <form className="link-import" onSubmit={submitLink}>
+              <fieldset disabled={saving || savingLink || loading}>
+                <label>
+                  Save a product link
+                  <input
+                    name="shoppingLink"
+                    type="url"
+                    placeholder="https://"
+                    value={linkUrl}
+                    onChange={(event) => setLinkUrl(event.currentTarget.value)}
+                  />
+                </label>
+                <button className="quiet" type="submit">
+                  {savingLink ? "Checking link…" : "Save link"}
+                </button>
+              </fieldset>
+            </form>
+          )}
+
           <form onSubmit={submit}>
-            <fieldset className="editor-fields" disabled={saving || loading}>
+            <fieldset
+              className="editor-fields"
+              disabled={saving || savingLink || loading}
+            >
               <label>
                 Title <span aria-hidden="true">*</span>
                 <input
@@ -386,7 +448,11 @@ export function WishlistApp({ api }: WishlistAppProperties): ReactElement {
                 />
               </label>
 
-              <button className="primary" type="submit" disabled={saving}>
+              <button
+                className="primary"
+                type="submit"
+                disabled={saving || savingLink}
+              >
                 {saving
                   ? "Saving…"
                   : editingId === null
@@ -459,7 +525,7 @@ export function WishlistApp({ api }: WishlistAppProperties): ReactElement {
                       className="quiet"
                       onClick={() => beginEdit(item)}
                       aria-label={`Edit ${item.title}`}
-                      disabled={saving}
+                      disabled={saving || savingLink}
                     >
                       Edit
                     </button>
@@ -468,7 +534,7 @@ export function WishlistApp({ api }: WishlistAppProperties): ReactElement {
                       className="quiet"
                       onClick={() => archive(item)}
                       aria-label={`Archive ${item.title}`}
-                      disabled={saving}
+                      disabled={saving || savingLink}
                     >
                       Archive
                     </button>
@@ -477,7 +543,7 @@ export function WishlistApp({ api }: WishlistAppProperties): ReactElement {
                       className="danger"
                       onClick={() => remove(item)}
                       aria-label={`Delete ${item.title}`}
-                      disabled={saving}
+                      disabled={saving || savingLink}
                     >
                       Delete
                     </button>

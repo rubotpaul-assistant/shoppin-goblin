@@ -4,6 +4,7 @@ import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { ItemService } from "../../application/item-service";
 import { defaultDatabasePath } from "../../infrastructure/application-data";
 import { openDatabase } from "../../infrastructure/database";
+import { SecureLinkMetadataRetriever } from "../../infrastructure/secure-link-metadata-retriever";
 import { SqliteItemRepository } from "../../infrastructure/sqlite-item-repository";
 import { buildMcpServer } from "./server";
 
@@ -15,7 +16,9 @@ export async function runMcpServer(
 ): Promise<ReturnType<typeof buildMcpServer>> {
   const database = openDatabase(defaultDatabasePath(environment));
   const server = buildMcpServer({
-    service: new ItemService(new SqliteItemRepository(database)),
+    service: new ItemService(new SqliteItemRepository(database), {
+      linkMetadataRetriever: new SecureLinkMetadataRetriever(),
+    }),
   });
   server.server.onclose = () => database.close();
   await server.connect(transport);

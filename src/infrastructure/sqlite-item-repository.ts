@@ -8,6 +8,11 @@ import type {
   ItemRepository,
 } from "../application/item-repository";
 import {
+  LINK_FIELD_SOURCES,
+  LINK_RETRIEVAL_FAILURE_CODES,
+  type LinkProvenance,
+} from "../domain/link-provenance";
+import {
   ITEM_PRIORITIES,
   ITEM_STATUSES,
   type WishlistItem,
@@ -38,6 +43,17 @@ const receiptRowSchema = z.object({
   deleted_at: z.string().nullable(),
 });
 
+const linkProvenanceRowSchema = z.object({
+  normalized_url: z.string(),
+  final_url: z.string().nullable(),
+  retrieval_status: z.enum(["succeeded", "failed"]),
+  failure_code: z.enum(LINK_RETRIEVAL_FAILURE_CODES).nullable(),
+  retrieved_at: z.string(),
+  title_source: z.enum(LINK_FIELD_SOURCES),
+  description_source: z.enum(LINK_FIELD_SOURCES),
+  image_url_source: z.enum(LINK_FIELD_SOURCES),
+});
+
 export class SqliteItemRepository implements ItemRepository {
   public constructor(private readonly database: DatabaseSync) {}
 
@@ -57,7 +73,24 @@ export class SqliteItemRepository implements ItemRepository {
     const row = this.database
       .prepare("SELECT * FROM wishlist_items WHERE id = ?")
       .get(id);
-    return row === undefined ? null : toItem(row);
+    return row === undefined ? null : this.toItemWithProvenance(row);
+  }
+
+  public findItemByNormalizedSourceUrl(
+    normalizedUrl: string,
+  ): WishlistItem | null {
+    const row = this.database
+      .prepare(
+        `
+        SELECT wishlist_items.*
+        FROM wishlist_items
+        INNER JOIN link_ingestions
+          ON link_ingestions.item_id = wishlist_items.id
+        WHERE link_ingestions.normalized_url = ?
+      `,
+      )
+      .get(normalizedUrl);
+    return row === undefined ? null : this.toItemWithProvenance(row);
   }
 
   public insertItem(item: WishlistItem): void {
@@ -72,6 +105,32 @@ export class SqliteItemRepository implements ItemRepository {
       `,
       )
       .run(...itemValues(item));
+  }
+
+  public insertLinkProvenance(
+    itemId: string,
+    provenance: LinkProvenance,
+  ): void {
+    this.database
+      .prepare(
+        `
+        INSERT INTO link_ingestions(
+          item_id, normalized_url, final_url, retrieval_status, failure_code,
+          retrieved_at, title_source, description_source, image_url_source
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `,
+      )
+      .run(
+        itemId,
+        provenance.normalizedUrl,
+        provenance.finalUrl,
+        provenance.retrievalStatus,
+        provenance.failureCode,
+        provenance.retrievedAt,
+        provenance.fieldSources.title,
+        provenance.fieldSources.description,
+        provenance.fieldSources.imageUrl,
+      );
   }
 
   public replaceItem(item: WishlistItem): void {
@@ -131,7 +190,7 @@ export class SqliteItemRepository implements ItemRepository {
       `,
       )
       .all(...values)
-      .map(toItem);
+      .map((row) => this.toItemWithProvenance(row));
     return {
       items: rows.slice(0, query.limit),
       hasMore: rows.length > query.limit,
@@ -188,6 +247,20 @@ export class SqliteItemRepository implements ItemRepository {
       )
       .run(deletedAt, resourceId);
   }
+
+  private toItemWithProvenance(row: unknown): WishlistItem {
+    const item = toItem(row);
+    const provenanceRow = this.database
+      .prepare("SELECT * FROM link_ingestions WHERE item_id = ?")
+      .get(item.id);
+    if (provenanceRow === undefined) {
+      return item;
+    }
+    return {
+      ...item,
+      linkProvenance: toLinkProvenance(provenanceRow),
+    };
+  }
 }
 
 function itemValues(item: WishlistItem): readonly (string | number | null)[] {
@@ -230,5 +303,21 @@ function toItem(row: unknown): WishlistItem {
     status: parsed.status,
     createdAt: parsed.created_at,
     updatedAt: parsed.updated_at,
+  };
+}
+
+function toLinkProvenance(row: unknown): LinkProvenance {
+  const parsed = linkProvenanceRowSchema.parse(row);
+  return {
+    normalizedUrl: parsed.normalized_url,
+    finalUrl: parsed.final_url,
+    retrievalStatus: parsed.retrieval_status,
+    failureCode: parsed.failure_code,
+    retrievedAt: parsed.retrieved_at,
+    fieldSources: {
+      title: parsed.title_source,
+      description: parsed.description_source,
+      imageUrl: parsed.image_url_source,
+    },
   };
 }

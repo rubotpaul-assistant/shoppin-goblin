@@ -56,6 +56,10 @@ export function buildHttpApp(options: HttpAppOptions): FastifyInstance {
     options.service.create(request.body, requireIdempotencyKey(request)),
   );
 
+  app.post("/api/links", (request) =>
+    options.service.saveLink(request.body, requireIdempotencyKey(request)),
+  );
+
   app.patch("/api/items/:id", (request) => {
     const { id } = idParametersSchema.parse(request.params);
     return options.service.update(

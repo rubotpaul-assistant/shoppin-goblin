@@ -18,6 +18,7 @@ const PAGE_LIMIT = 100;
 
 export interface ItemApi {
   list(): Promise<WishlistItem[]>;
+  saveLink(sourceUrl: string): Promise<WishlistItem>;
   create(input: CreateItem): Promise<WishlistItem>;
   update(id: string, input: ItemPatch): Promise<WishlistItem>;
   archive(id: string): Promise<WishlistItem>;
@@ -57,6 +58,16 @@ export class HttpItemApi implements ItemApi {
         "/api/items",
         "POST",
         input,
+      ),
+    );
+  }
+
+  public async saveLink(sourceUrl: string): Promise<WishlistItem> {
+    return requireWishlistItem(
+      await this.mutation<WishlistItem | DeletionReceipt>(
+        "/api/links",
+        "POST",
+        { sourceUrl },
       ),
     );
   }

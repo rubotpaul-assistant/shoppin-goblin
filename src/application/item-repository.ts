@@ -1,3 +1,4 @@
+import type { LinkProvenance } from "../domain/link-provenance";
 import type { WishlistItem } from "../domain/wishlist-item";
 
 export interface IdempotencyReceipt {
@@ -23,7 +24,9 @@ export interface ItemListPage {
 export interface ItemRepository {
   transaction<Result>(work: () => Result): Result;
   findItem(id: string): WishlistItem | null;
+  findItemByNormalizedSourceUrl(normalizedUrl: string): WishlistItem | null;
   insertItem(item: WishlistItem): void;
+  insertLinkProvenance(itemId: string, provenance: LinkProvenance): void;
   replaceItem(item: WishlistItem): void;
   removeItem(id: string): boolean;
   listItems(query: ItemListQuery): ItemListPage;

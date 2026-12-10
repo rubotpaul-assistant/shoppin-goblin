@@ -34,3 +34,16 @@ test("persists the item lifecycle through the production browser application", a
   await page.getByRole("button", { name: "Delete Trail mug" }).click();
   await expect(page.locator("body")).toContainText("Room for one good idea");
 });
+
+test("saves a blocked link as a persistent hostname fallback", async ({
+  page,
+}) => {
+  await page.goto("/");
+
+  await page.getByLabel("Save a product link").fill("http://127.0.0.1/private");
+  await page.getByRole("button", { name: "Save link" }).click();
+
+  await expect(page.getByRole("heading", { name: "127.0.0.1" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "127.0.0.1" })).toBeVisible();
+});

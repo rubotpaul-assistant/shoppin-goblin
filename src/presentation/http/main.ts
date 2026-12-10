@@ -5,6 +5,7 @@ import type { FastifyInstance } from "fastify";
 import { ItemService } from "../../application/item-service";
 import { defaultDatabasePath } from "../../infrastructure/application-data";
 import { openDatabase } from "../../infrastructure/database";
+import { SecureLinkMetadataRetriever } from "../../infrastructure/secure-link-metadata-retriever";
 import { SqliteItemRepository } from "../../infrastructure/sqlite-item-repository";
 import { buildHttpApp } from "./app";
 import { listenOnLoopback } from "./server";
@@ -16,7 +17,9 @@ export async function runHttpServer(
 ): Promise<FastifyInstance> {
   const database = openDatabase(defaultDatabasePath(environment));
   const app = buildHttpApp({
-    service: new ItemService(new SqliteItemRepository(database)),
+    service: new ItemService(new SqliteItemRepository(database), {
+      linkMetadataRetriever: new SecureLinkMetadataRetriever(),
+    }),
     staticRoot:
       environment.SHOPPIN_GOBLIN_WEB_ROOT ?? resolve(process.cwd(), "dist/web"),
   });
