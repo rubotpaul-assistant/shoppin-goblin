@@ -34,16 +34,18 @@ export function normalizeSourceUrl(input: string): string {
   url.hostname = url.hostname.replace(/\.$/u, "");
   url.hash = "";
 
-  for (const name of [...url.searchParams.keys()]) {
+  const retainedParameters = new URLSearchParams();
+  for (const [name, value] of url.searchParams) {
     const normalizedName = name.toLowerCase();
-    if (
+    const isTrackingParameter =
       normalizedName.startsWith("utm_") ||
-      TRACKING_PARAMETER_NAMES.has(normalizedName)
-    ) {
-      url.searchParams.delete(name);
+      TRACKING_PARAMETER_NAMES.has(normalizedName);
+    if (!isTrackingParameter) {
+      retainedParameters.append(name, value);
     }
   }
-  url.searchParams.sort();
+  retainedParameters.sort();
+  url.search = retainedParameters.toString();
 
   return url.toString();
 }

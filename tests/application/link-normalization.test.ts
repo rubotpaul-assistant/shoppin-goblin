@@ -46,4 +46,17 @@ describe("source URL normalization", () => {
       /source url/i,
     );
   });
+
+  it("filters large tracking-only queries in bounded work", () => {
+    const query = Array.from(
+      { length: 8_000 },
+      (_, index) => `utm_value_${String(index)}=discarded`,
+    ).join("&");
+    const startedAt = performance.now();
+
+    expect(normalizeSourceUrl(`https://example.com/item?${query}`)).toBe(
+      "https://example.com/item",
+    );
+    expect(performance.now() - startedAt).toBeLessThan(1_000);
+  });
 });

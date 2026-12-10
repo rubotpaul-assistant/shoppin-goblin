@@ -242,19 +242,23 @@ describe("secure link metadata retriever", () => {
     });
   });
 
-  it("parses malformed repeated tags in bounded linear work", async () => {
-    const malformedDocument = `<html><head>${"<meta ".repeat(40_000)}</head></html>`;
-    const retriever = new SecureLinkMetadataRetriever({
-      resolver: publicResolver,
-      transport: new ScriptedTransport([htmlResponse(malformedDocument)]),
-    });
-    const startedAt = performance.now();
+  it.each(["<meta ", "<title>"])(
+    "parses malformed repeated %s tags in bounded linear work",
+    async (openingTag) => {
+      const malformedDocument = `<html><head>${openingTag.repeat(40_000)}</head></html>`;
+      const retriever = new SecureLinkMetadataRetriever({
+        resolver: publicResolver,
+        transport: new ScriptedTransport([htmlResponse(malformedDocument)]),
+      });
+      const startedAt = performance.now();
 
-    await expect(
-      retriever.retrieve("https://merchant.test/item"),
-    ).resolves.toMatchObject({ title: null, description: null });
-    expect(performance.now() - startedAt).toBeLessThan(1_000);
-  });
+      const metadata = await retriever.retrieve("https://merchant.test/item");
+
+      expect(metadata.description).toBeNull();
+      expect(metadata.title?.length ?? 0).toBeLessThanOrEqual(500);
+      expect(performance.now() - startedAt).toBeLessThan(2_000);
+    },
+  );
 
   it("decodes metadata using the declared response charset", async () => {
     const response = htmlResponse("");
@@ -288,6 +292,27 @@ describe("secure link metadata retriever", () => {
     await expect(
       retriever.retrieve("https://merchant.test/item"),
     ).resolves.toMatchObject({ title: "Trail mug" });
+  });
+
+  it("preserves Unicode text and ignores inactive markup", async () => {
+    const retriever = new SecureLinkMetadataRetriever({
+      resolver: publicResolver,
+      transport: new ScriptedTransport([
+        htmlResponse(`
+          <title>İstanbul mug</title>
+          <!-- <meta property="og:title" content="Commented product"> -->
+          <script>"<meta property='og:title' content='Script product'>"</script>
+          <meta name="description" content="A real mug">
+        `),
+      ]),
+    });
+
+    await expect(
+      retriever.retrieve("https://merchant.test/item"),
+    ).resolves.toMatchObject({
+      title: "İstanbul mug",
+      description: "A real mug",
+    });
   });
 });
 

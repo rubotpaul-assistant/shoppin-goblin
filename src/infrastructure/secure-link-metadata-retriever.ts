@@ -1,6 +1,7 @@
 import { request as requestHttp } from "node:http";
 import { request as requestHttps } from "node:https";
 import type { LookupFunction } from "node:net";
+import { parse, type ChildNode, type Element, type ParentNode } from "parse5";
 
 import {
   LinkRetrievalError,
@@ -348,7 +349,7 @@ function decodeDocument(body: Uint8Array, contentType: string | null): string {
     declaredCharset?.[3] ??
     "utf-8";
   try {
-    return new TextDecoder(charset).decode(body);
+    return new TextDecoder(charset.trim()).decode(body);
   } catch {
     return new TextDecoder("utf-8").decode(body);
   }
@@ -361,158 +362,62 @@ interface DocumentMetadata {
 
 function readDocumentMetadata(html: string): DocumentMetadata {
   const values = new Map<string, string>();
-  const lowerHtml = html.toLowerCase();
   let title: string | null = null;
-  let cursor = 0;
+  const document = parse(html);
+  const stack: ChildNode[] = [...document.childNodes].reverse();
 
-  while (cursor < html.length) {
-    const opening = html.indexOf("<", cursor);
-    if (opening < 0) {
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (node === undefined) {
       break;
     }
-    const nameStart = skipAsciiWhitespace(html, opening + 1);
-    const nameEnd = readTagNameEnd(html, nameStart);
-    if (nameEnd === nameStart) {
-      cursor = opening + 1;
-      continue;
-    }
-    const tagName = lowerHtml.slice(nameStart, nameEnd);
-    if (tagName !== "meta" && tagName !== "title") {
-      cursor = nameEnd;
-      continue;
-    }
-
-    const tagEnd = findTagEnd(html, nameEnd);
-    if (tagEnd < 0) {
-      break;
-    }
-    if (tagName === "meta") {
-      const attributes = readAttributes(html, nameEnd, tagEnd);
+    if (node.nodeName === "meta") {
+      const attributes = new Map(
+        node.attrs.map((attribute) => [attribute.name, attribute.value]),
+      );
       const keyName = attributes.get("property") ?? attributes.get("name");
       const keyType = attributes.has("property") ? "property" : "name";
       const content = attributes.get("content");
       if (keyName !== undefined && content !== undefined) {
         values.set(`${keyType}:${keyName.toLowerCase()}`, content);
       }
-      cursor = tagEnd + 1;
-      continue;
+    } else if (node.nodeName === "title" && title === null) {
+      title = readTextContent(node);
     }
-
-    const closingStart = lowerHtml.indexOf("</title", tagEnd + 1);
-    if (closingStart < 0) {
-      cursor = tagEnd + 1;
-      continue;
+    if ("childNodes" in node) {
+      pushChildrenInDocumentOrder(stack, node);
     }
-    const closingNameEnd = closingStart + "</title".length;
-    if (!isTagBoundary(html[closingNameEnd])) {
-      cursor = closingNameEnd;
-      continue;
-    }
-    const closingEnd = findTagEnd(html, closingNameEnd);
-    if (closingEnd < 0) {
-      break;
-    }
-    if (title === null) {
-      title = html.slice(tagEnd + 1, closingStart);
-    }
-    cursor = closingEnd + 1;
   }
-
   return { meta: values, title };
 }
 
-function readAttributes(
-  html: string,
-  start: number,
-  end: number,
-): ReadonlyMap<string, string> {
-  const attributes = new Map<string, string>();
-  let cursor = start;
-  while (cursor < end) {
-    cursor = skipAsciiWhitespace(html, cursor);
-    if (cursor >= end || html[cursor] === "/") {
+function pushChildrenInDocumentOrder(
+  stack: ChildNode[],
+  parent: ParentNode,
+): void {
+  for (let index = parent.childNodes.length - 1; index >= 0; index -= 1) {
+    const child = parent.childNodes[index];
+    if (child !== undefined) {
+      stack.push(child);
+    }
+  }
+}
+
+function readTextContent(element: Element): string {
+  const stack: ChildNode[] = [...element.childNodes].reverse();
+  let content = "";
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (node === undefined) {
       break;
     }
-    const nameStart = cursor;
-    while (cursor < end && !isAttributeNameBoundary(html[cursor])) {
-      cursor += 1;
-    }
-    if (cursor === nameStart) {
-      cursor += 1;
-      continue;
-    }
-    const name = html.slice(nameStart, cursor).toLowerCase();
-    cursor = skipAsciiWhitespace(html, cursor);
-    let value = "";
-    if (html[cursor] === "=") {
-      cursor = skipAsciiWhitespace(html, cursor + 1);
-      const quote = html[cursor];
-      if (quote === '"' || quote === "'") {
-        const valueStart = cursor + 1;
-        cursor = valueStart;
-        while (cursor < end && html[cursor] !== quote) {
-          cursor += 1;
-        }
-        value = html.slice(valueStart, cursor);
-        if (cursor < end) {
-          cursor += 1;
-        }
-      } else {
-        const valueStart = cursor;
-        while (cursor < end && !isUnquotedValueBoundary(html[cursor])) {
-          cursor += 1;
-        }
-        value = html.slice(valueStart, cursor);
-      }
-    }
-    attributes.set(name, value);
-  }
-  return attributes;
-}
-
-function skipAsciiWhitespace(value: string, start: number): number {
-  let cursor = start;
-  while (cursor < value.length && /[\t\n\f\r ]/u.test(value[cursor] ?? "")) {
-    cursor += 1;
-  }
-  return cursor;
-}
-
-function readTagNameEnd(value: string, start: number): number {
-  let cursor = start;
-  while (cursor < value.length && /[a-z0-9:-]/iu.test(value[cursor] ?? "")) {
-    cursor += 1;
-  }
-  return cursor;
-}
-
-function findTagEnd(value: string, start: number): number {
-  let quote: '"' | "'" | null = null;
-  for (let cursor = start; cursor < value.length; cursor += 1) {
-    const character = value[cursor];
-    if (quote !== null) {
-      if (character === quote) {
-        quote = null;
-      }
-    } else if (character === '"' || character === "'") {
-      quote = character;
-    } else if (character === ">") {
-      return cursor;
+    if ("value" in node) {
+      content += node.value;
+    } else if ("childNodes" in node) {
+      pushChildrenInDocumentOrder(stack, node);
     }
   }
-  return -1;
-}
-
-function isTagBoundary(value: string | undefined): boolean {
-  return value === undefined || /[\t\n\f\r />]/u.test(value);
-}
-
-function isAttributeNameBoundary(value: string | undefined): boolean {
-  return value === undefined || /[\t\n\f\r =/>]/u.test(value);
-}
-
-function isUnquotedValueBoundary(value: string | undefined): boolean {
-  return value === undefined || /[\t\n\f\r >]/u.test(value);
+  return content;
 }
 
 function boundedText(
@@ -522,46 +427,8 @@ function boundedText(
   if (value === null) {
     return null;
   }
-  const normalized = decodeHtmlEntities(value).replace(/\s+/gu, " ").trim();
+  const normalized = value.replace(/\s+/gu, " ").trim();
   return normalized === "" ? null : normalized.slice(0, maximumLength);
-}
-
-function decodeHtmlEntities(value: string): string {
-  const named: Readonly<Record<string, string>> = {
-    amp: "&",
-    apos: "'",
-    gt: ">",
-    lt: "<",
-    nbsp: " ",
-    quot: '"',
-  };
-  return value.replace(
-    /&(?:#(\d+)|#x([\da-f]+)|([a-z]+));/giu,
-    (
-      entity,
-      decimal: string | undefined,
-      hex: string | undefined,
-      name: string | undefined,
-    ) => {
-      if (decimal !== undefined) {
-        return safeCodePoint(Number.parseInt(decimal, 10), entity);
-      }
-      if (hex !== undefined) {
-        return safeCodePoint(Number.parseInt(hex, 16), entity);
-      }
-      return name === undefined
-        ? entity
-        : (named[name.toLowerCase()] ?? entity);
-    },
-  );
-}
-
-function safeCodePoint(codePoint: number, fallback: string): string {
-  try {
-    return String.fromCodePoint(codePoint);
-  } catch {
-    return fallback;
-  }
 }
 
 function normalizeMetadataUrl(value: string | null, base: URL): string | null {
@@ -569,9 +436,7 @@ function normalizeMetadataUrl(value: string | null, base: URL): string | null {
     return null;
   }
   try {
-    return normalizeSourceUrl(
-      new URL(decodeHtmlEntities(value), base).toString(),
-    );
+    return normalizeSourceUrl(new URL(value, base).toString());
   } catch {
     return null;
   }
