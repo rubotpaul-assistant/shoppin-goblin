@@ -6,7 +6,8 @@ caught your eye, and come back to the decision with a cooler head.
 
 ## Try the wishlist
 
-From the repository root with Node.js and npm installed:
+Use the [project’s Node.js runtime](Dockerfile) (Node.js 24) and npm. From the
+repository root, run the following commands.
 
 ```sh
 npm ci
