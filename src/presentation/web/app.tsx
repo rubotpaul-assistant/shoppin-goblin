@@ -10,7 +10,6 @@ import {
   ITEM_PRIORITIES,
   ITEM_STATUSES,
   type CreateItem,
-  type ItemPatch,
   type WishlistItem,
 } from "../../domain/wishlist-item";
 import { ItemDeletedError, type ItemApi } from "./api";
@@ -55,9 +54,13 @@ export function WishlistApp({ api }: WishlistAppProperties): ReactElement {
   const [items, setItems] = useState<WishlistItem[]>([]);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const originalForm = useRef<FormState>(EMPTY_FORM);
+  const titleInput = useRef<HTMLInputElement>(null);
   const editingIdRef = useRef<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
 
@@ -73,14 +76,14 @@ export function WishlistApp({ api }: WishlistAppProperties): ReactElement {
       })
       .catch((reason: unknown) => {
         if (active) {
-          setError(messageFor(reason));
+          setLoadError(messageFor(reason));
           setLoading(false);
         }
       });
     return () => {
       active = false;
     };
-  }, [api]);
+  }, [api, attempt]);
 
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -95,22 +98,21 @@ export function WishlistApp({ api }: WishlistAppProperties): ReactElement {
     const operation =
       editingId === null
         ? api.create(input)
-        : api.update(editingId, input as ItemPatch);
+        : api.update(
+            editingId,
+            Object.fromEntries(
+              (Object.keys(form) as (keyof FormState)[])
+                .filter((field) => form[field] !== originalForm.current[field])
+                .map((field) => [field, input[field]]),
+            ),
+          );
     operation
       .then((savedItem) => {
         setItems((current) => upsertItem(current, savedItem));
         clearEditor();
         setNotice(editingId === null ? "Item added." : "Changes saved.");
       })
-      .catch((reason: unknown) => {
-        if (reason instanceof ItemDeletedError) {
-          setItems((current) =>
-            current.filter((item) => item.id !== reason.itemId),
-          );
-          clearEditorFor(reason.itemId);
-        }
-        setError(messageFor(reason));
-      })
+      .catch(handleItemError)
       .finally(() => {
         setSaving(false);
       });
@@ -119,7 +121,9 @@ export function WishlistApp({ api }: WishlistAppProperties): ReactElement {
   function beginEdit(item: WishlistItem): void {
     editingIdRef.current = item.id;
     setEditingId(item.id);
-    setForm(itemToForm(item));
+    originalForm.current = itemToForm(item);
+    setForm(originalForm.current);
+    titleInput.current?.focus();
     setError(null);
     setNotice(`Editing ${item.title}.`);
   }
@@ -131,6 +135,7 @@ export function WishlistApp({ api }: WishlistAppProperties): ReactElement {
   }
 
   function archive(item: WishlistItem): void {
+    setError(null);
     runItemAction(
       api.archive(item.id),
       () => {
@@ -140,11 +145,12 @@ export function WishlistApp({ api }: WishlistAppProperties): ReactElement {
         clearEditorFor(item.id);
         setNotice(`${item.title} archived.`);
       },
-      setError,
+      handleItemError,
     );
   }
 
   function remove(item: WishlistItem): void {
+    setError(null);
     runItemAction(
       api.delete(item.id),
       () => {
@@ -154,8 +160,18 @@ export function WishlistApp({ api }: WishlistAppProperties): ReactElement {
         clearEditorFor(item.id);
         setNotice(`${item.title} deleted.`);
       },
-      setError,
+      handleItemError,
     );
+  }
+
+  function handleItemError(reason: unknown): void {
+    if (reason instanceof ItemDeletedError) {
+      setItems((current) =>
+        current.filter((item) => item.id !== reason.itemId),
+      );
+      clearEditorFor(reason.itemId);
+    }
+    setError(messageFor(reason));
   }
 
   function clearEditor(): void {
@@ -211,11 +227,15 @@ export function WishlistApp({ api }: WishlistAppProperties): ReactElement {
           </p>
 
           <form onSubmit={submit}>
-            <fieldset className="editor-fields" disabled={saving || loading}>
+            <fieldset
+              className="editor-fields"
+              disabled={saving || loading || loadError !== null}
+            >
               <label>
                 Title <span aria-hidden="true">*</span>
                 <input
                   name="title"
+                  ref={titleInput}
                   required
                   value={form.title}
                   onChange={(event) =>
@@ -407,13 +427,33 @@ export function WishlistApp({ api }: WishlistAppProperties): ReactElement {
               <p className="eyebrow">The shortlist</p>
               <h2 id="wishlist-heading">Your wishlist</h2>
             </div>
-            <span className="count" aria-label={`${items.length} active items`}>
-              {items.length}
-            </span>
+            {!loading && loadError === null && (
+              <span
+                className="count"
+                aria-label={`${items.length} active items`}
+              >
+                {items.length}
+              </span>
+            )}
           </div>
 
           {loading ? (
             <p role="status">Gathering your wishlist…</p>
+          ) : loadError !== null ? (
+            <div className="alert alert-error" role="alert">
+              <p>Could not load your wishlist. {loadError}</p>
+              <button
+                type="button"
+                className="quiet"
+                onClick={() => {
+                  setLoading(true);
+                  setLoadError(null);
+                  setAttempt((current) => current + 1);
+                }}
+              >
+                Try again
+              </button>
+            </div>
           ) : items.length === 0 ? (
             <div className="empty-state">
               <span aria-hidden="true">✦</span>
@@ -538,7 +578,9 @@ function upsertItem(
   items: WishlistItem[],
   savedItem: WishlistItem,
 ): WishlistItem[] {
-  return [...items.filter((item) => item.id !== savedItem.id), savedItem].sort(
+  const remaining = items.filter((item) => item.id !== savedItem.id);
+  if (savedItem.status === "archived") return remaining;
+  return [...remaining, savedItem].sort(
     (left, right) =>
       left.title.localeCompare(right.title) || left.id.localeCompare(right.id),
   );
@@ -547,12 +589,9 @@ function upsertItem(
 function runItemAction(
   operation: Promise<unknown>,
   onSuccess: () => void,
-  setError: (message: string | null) => void,
+  onError: (reason: unknown) => void,
 ): void {
-  setError(null);
-  operation.then(onSuccess).catch((reason: unknown) => {
-    setError(messageFor(reason));
-  });
+  operation.then(onSuccess).catch(onError);
 }
 
 function messageFor(reason: unknown): string {

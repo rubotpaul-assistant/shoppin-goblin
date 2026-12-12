@@ -18,6 +18,11 @@ Open <http://127.0.0.1:3000>. Add something you're considering and leave a note
 for your future self. Edit the entry as you learn more, or archive it when
 you're done considering it. Buying anything is entirely up to you.
 
+To try the hosted connector, sign in through the
+[Workshop product page](https://geoffe-gallinger.com/workshop/shoppin-goblin/).
+Workshop keeps a separate wishlist for your account. The local browser uses
+the database on your computer.
+
 ## Use it from an agent
 
 The browser and Model Context Protocol (MCP) server use the same item service

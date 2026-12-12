@@ -303,6 +303,8 @@ label {
 }
 
 .item-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
   border: 0.0625rem solid var(--surface-3);
   border-radius: var(--radius-md);
   padding: var(--space-lg);
@@ -370,6 +372,8 @@ dd {
 }
 
 .tag-list li {
+  display: block;
+  max-width: 100%;
   padding: var(--space-xs) var(--space-sm);
   color: var(--text-2);
   background: var(--surface-2);
@@ -425,7 +429,7 @@ dd {
 
 @media (max-width: 52rem) {
   .workspace {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .editor {

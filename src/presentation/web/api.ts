@@ -67,6 +67,7 @@ export class HttpItemApi implements ItemApi {
         `/api/items/${encodeURIComponent(id)}`,
         "PATCH",
         input,
+        id,
       ),
     );
   }
@@ -77,6 +78,7 @@ export class HttpItemApi implements ItemApi {
         `/api/items/${encodeURIComponent(id)}/archive`,
         "POST",
         {},
+        id,
       ),
     );
   }
@@ -86,6 +88,7 @@ export class HttpItemApi implements ItemApi {
       `/api/items/${encodeURIComponent(id)}`,
       "DELETE",
       undefined,
+      id,
     );
   }
 
@@ -93,6 +96,7 @@ export class HttpItemApi implements ItemApi {
     path: string,
     method: "DELETE" | "PATCH" | "POST",
     body: unknown,
+    itemId?: string,
   ): Promise<Data> {
     const signature = JSON.stringify([method, path, body]);
     const key =
@@ -102,11 +106,15 @@ export class HttpItemApi implements ItemApi {
     if (body !== undefined) {
       headers["Content-Type"] = "application/json";
     }
-    const result = await request<Data>(path, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    const result = await request<Data>(
+      path,
+      {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+      },
+      itemId,
+    );
     this.pendingMutationKeys.delete(signature);
     return result;
   }
@@ -121,13 +129,25 @@ function requireWishlistItem(
   return result;
 }
 
-async function request<Data>(path: string, init?: RequestInit): Promise<Data> {
+async function request<Data>(
+  path: string,
+  init?: RequestInit,
+  itemId?: string,
+): Promise<Data> {
   const response = await fetch(path, init);
   const payload: unknown = await response.json();
   if (!isRecord(payload)) {
     throw new Error("The local application returned an unreadable response.");
   }
   if (!response.ok || payload.ok !== true) {
+    if (
+      itemId &&
+      response.status === 404 &&
+      isRecord(payload.error) &&
+      payload.error.code === "NOT_FOUND"
+    ) {
+      throw new ItemDeletedError(itemId);
+    }
     throw new Error(readErrorMessage(payload));
   }
   if (!("data" in payload)) {
