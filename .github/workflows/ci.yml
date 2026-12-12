@@ -46,6 +46,9 @@ jobs:
       - name: Exercise Workshop stdio isolation
         run: npm run test:workshop
 
+      - name: Verify the OAuth transport contract
+        run: python3 -B -m unittest discover -s tests -p test_workshop_transport.py
+
       - name: Run tests with coverage
         run: ./scripts/test.sh --coverage
 
