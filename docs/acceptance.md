@@ -13,6 +13,19 @@ GitHub issues. Commands and outcomes are recorded in each issue's pull request.
 | Purchase records | #8 | Confirmed history workflow and status invariants |
 | Export/deletion/final acceptance | #9 | JSON/CSV exports, full deletion, E2E, security and documentation |
 
+## Workshop beta scope
+
+The shipped item lifecycle is slice #3. The six tools are `create_item`,
+`get_item`, `update_item`, `archive_item`, `delete_item` and `list_items`.
+Slices #4–9 remain open. In particular, storing a source URL records the link
+without fetching prices. The beta has no purchase-record or export tools.
+
+The Playwright suite uses real Chromium, the built browser bundle and a real
+stdio MCP client sharing a temporary SQLite database. At 375 and 1280 pixels
+it verifies independent simultaneous edits, stale deletion recovery, editor
+focus and long-title wrapping. The local browser and stdio server can share a
+database on the same machine. The hosted connector has its own per-tester store.
+
 ## Issue #3 requirements
 
 - [ ] Versioned SQLite migrations persist items across restart.
