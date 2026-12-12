@@ -43,6 +43,9 @@ jobs:
       - name: Validate architecture
         run: ./plans/architecture/run-check.sh
 
+      - name: Exercise Workshop stdio isolation
+        run: npm run test:workshop
+
       - name: Run tests with coverage
         run: ./scripts/test.sh --coverage
 
