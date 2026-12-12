@@ -1,9 +1,14 @@
 # Shoppin' Goblin
 
 Shoppin' Goblin is a private, local-first wishlist for considering purchases
-without checkout, seller messaging, scarcity prompts, or cloud accounts. The
+without checkout, seller messaging, or scarcity prompts. The
 React interface, Fastify API, and MCP stdio server all use one validated
 application service and one durable SQLite database.
+
+The [Workshop beta](https://geoffe-gallinger.com/workshop/shoppin-goblin/)
+offers these six wishlist tools through a hosted MCP connector using Creekmasons
+sign-in. Railway stores a separate wishlist for each authorized tester. The
+browser application below runs on your computer and uses its own local data.
 
 ## Requirements
 

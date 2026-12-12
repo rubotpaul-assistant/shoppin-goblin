@@ -113,10 +113,7 @@ describe("wishlist web app", () => {
     expect(api.updateCalls).toEqual([
       {
         id: "item_one",
-        patch: expect.objectContaining({
-          title: "Trail chair",
-          priority: "high",
-        }),
+        patch: { title: "Trail chair", priority: "high" },
       },
     ]);
   });
@@ -261,7 +258,15 @@ describe("wishlist web app", () => {
     loadFailure.listError = "Local database unavailable.";
     const firstRender = render(<WishlistApp api={loadFailure} />);
 
-    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Could not load your wishlist",
+    );
+    expect(screen.queryByText("Room for one good idea")).toBeNull();
+    loadFailure.listError = null;
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByText("Room for one good idea");
     firstRender.unmount();
 
     const actionFailure = new FakeItemApi([item({ title: "Camp chair" })]);
@@ -348,7 +353,7 @@ describe("wishlist web app", () => {
     await user.clear(screen.getByLabelText(/Title/u));
     await user.type(screen.getByLabelText(/Title/u), "Trail chair");
     await user.click(screen.getByRole("button", { name: "Save changes" }));
-    expect(api.updateCalls[0]?.patch.tags).toEqual(["home, office", "summer"]);
+    expect(api.updateCalls[0]?.patch).toEqual({ title: "Trail chair" });
     await user.click(screen.getByRole("button", { name: "Edit Trail chair" }));
     await user.click(
       screen.getByRole("button", { name: "Delete Trail chair" }),

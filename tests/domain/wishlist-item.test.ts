@@ -46,13 +46,13 @@ describe("wishlist item validation", () => {
 
   it("forbids direct transition to purchased", () => {
     expect(() => parseItemPatch({ status: "purchased" })).toThrow(
-      /record_purchase/i,
+      /purchase records are unavailable/i,
     );
   });
 
   it("forbids creating an item as purchased", () => {
     expect(() =>
       parseCreateItem({ title: "Shoes", status: "purchased" }),
-    ).toThrow(/record_purchase/i);
+    ).toThrow(/purchase records are unavailable/i);
   });
 });

@@ -44,7 +44,8 @@ export const createItemSchema = z
       context.addIssue({
         code: "custom",
         path: ["status"],
-        message: "Use record_purchase to set purchased status",
+        message:
+          "Purchase records are unavailable in this version; choose another wishlist status.",
       });
     }
   });
@@ -68,7 +69,8 @@ export const itemPatchSchema = z
       context.addIssue({
         code: "custom",
         path: ["status"],
-        message: "Use record_purchase to set purchased status",
+        message:
+          "Purchase records are unavailable in this version; choose another wishlist status.",
       });
     }
   });
