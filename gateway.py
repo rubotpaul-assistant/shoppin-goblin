@@ -25,6 +25,8 @@ READ_TOOLS = frozenset(os.environ["WORKSHOP_READ_TOOLS"].split(","))
 COMMAND = shlex.split(os.environ["WORKSHOP_COMMAND"])
 ISSUER = os.environ["CLERK_ISSUER"]
 KEY = os.environ["WORKSHOP_SERVICE_KEY"]
+if len(KEY) < 32 or not re.fullmatch(r"https://[a-zA-Z0-9.-]+", ISSUER):
+    raise RuntimeError("Workshop service authentication configuration is missing")
 MAX_INPUT = 256 * 1024
 CAPACITY = threading.BoundedSemaphore(12)
 VERSIONS = {"2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"}
@@ -105,7 +107,10 @@ def invoke(message, subject, version):
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 raise Rejection(429) from None
-        return asyncio.run(asyncio.wait_for(exchange(directory, message, version), 20))
+        try:
+            return asyncio.run(asyncio.wait_for(exchange(directory, message, version), 20))
+        except (ValueError, TypeError, KeyError, OSError, RuntimeError, EOFError) as error:
+            raise Rejection(503) from error
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -215,7 +220,7 @@ class Handler(BaseHTTPRequestHandler):
             if error.status == 401:
                 headers["WWW-Authenticate"] = f'Bearer resource_metadata="{ORIGIN}{METADATA}", scope="{" ".join(SCOPES)}"'
             self.reply(error.status, **headers)
-        except (ValueError, UnicodeError, RecursionError, json.JSONDecodeError):
+        except (ValueError, RecursionError):
             self.reply(400)
         except (OSError, EOFError, RuntimeError, TypeError, KeyError):
             self.reply(503)
