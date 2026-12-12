@@ -1,117 +1,43 @@
 # Shoppin' Goblin
 
-Shoppin' Goblin is a private, local-first wishlist for considering purchases
-without checkout, seller messaging, or scarcity prompts. The
-React interface, Fastify API, and MCP stdio server all use one validated
-application service and one durable SQLite database.
+Give “maybe I should buy that” somewhere to go besides the checkout. Shoppin'
+Goblin is a local-first wishlist where you can save an item, jot down why it
+caught your eye, and come back to the decision with a cooler head.
 
-The [Workshop beta](https://geoffe-gallinger.com/workshop/shoppin-goblin/)
-offers these six wishlist tools through a hosted MCP connector using Creekmasons
-sign-in. Railway stores a separate wishlist for each authorized tester. The
-browser application below runs on your computer and uses its own local data.
+## Try the wishlist
 
-## Requirements
+Use the [project’s Node.js runtime](Dockerfile) (Node.js 24) and npm. From the
+repository root, run the following commands.
 
-- Node.js 24 LTS
-- npm
-- Chromium system dependencies when running Playwright locally
-- `pre-commit` when contributing
-
-## Install and run
-
-```bash
+```sh
 npm ci
 npm run build
 npm start
 ```
 
-Open <http://127.0.0.1:3000>. The HTTP server always binds to loopback. Set
-`SHOPPIN_GOBLIN_PORT` to use another loopback port.
+Open <http://127.0.0.1:3000>. Add something you're considering and leave a note
+for your future self. Edit the entry as you learn more, or archive it when
+you're done considering it. Buying anything is entirely up to you.
 
-For development, run the Fastify server and a watched Vite build together:
+To try the hosted connector, sign in through the
+[Workshop product page](https://geoffe-gallinger.com/workshop/shoppin-goblin/).
+Workshop keeps a separate wishlist for your account. The local browser uses
+the database on your computer.
 
-```bash
-npm run dev
-```
+## Use it from an agent
 
-The browser application and API remain same-origin during development so the
-origin/CSRF boundary is exercised rather than bypassed.
+The browser and Model Context Protocol (MCP) server use the same item service
+and local SQLite store. Configure your client to launch
+`npm run --silent mcp` from the repository root. The
+[MCP guide](docs/mcp.md) covers client setup and tool arguments.
 
-## Application data
+The local HTTP server listens on loopback. The database uses the
+[application-data directory for your platform](src/infrastructure/application-data.ts).
+To keep your notes in a particular
+private directory, set `SHOPPIN_GOBLIN_DATABASE_PATH` to the database file you
+want to use. See the [design decisions](docs/decisions.md) for storage and
+deletion behavior.
 
-The SQLite file defaults to the operating system's application-data location:
+## License and attribution
 
-| Platform | Default path |
-| --- | --- |
-| Linux | `$XDG_DATA_HOME/shoppin-goblin/shopping.sqlite`, or `~/.local/share/shoppin-goblin/shopping.sqlite` |
-| macOS | `~/Library/Application Support/ShoppinGoblin/shopping.sqlite` |
-| Windows | `%LOCALAPPDATA%\ShoppinGoblin\shopping.sqlite` |
-
-Set `SHOPPIN_GOBLIN_DATABASE_PATH` to an explicit file for development or
-backup workflows. The parent directory is created automatically. Do not put the
-database in a web-served directory; it contains private wishlist notes.
-
-## MCP server
-
-Build and start the stdio server with:
-
-```bash
-npm run --silent mcp
-```
-
-See [docs/mcp.md](docs/mcp.md) for client configuration, tools, envelopes, and
-safety behavior.
-
-## Quality and acceptance commands
-
-```bash
-npm run typecheck
-npm test
-npm run test:e2e
-npm run build
-./scripts/check-all.sh
-pre-commit run --all-files
-```
-
-`npm run test:e2e` builds the production application, starts it on loopback,
-runs the browser lifecycle, and spawns real MCP child processes over stdio. On a
-fresh Linux workstation, install Playwright's Chromium dependencies once:
-
-```bash
-npx playwright install --with-deps chromium
-```
-
-## Architecture
-
-```text
-src/
-├── domain/          strict wishlist schemas and types
-├── application/     adapter-independent item service and repository port
-├── infrastructure/  SQLite migrations, repository, and application-data paths
-└── presentation/
-    ├── http/        loopback Fastify API and production static host
-    ├── mcp/         official MCP SDK server over stdio
-    └── web/         accessible React wishlist/editor
-```
-
-The item lifecycle and its evidence are mapped in
-[docs/acceptance.md](docs/acceptance.md). Architecture and deletion-boundary
-choices are recorded in [docs/decisions.md](docs/decisions.md).
-
-## Privacy and safety
-
-- Fastify logging is disabled for this private local application.
-- Notes are accepted only in request bodies or MCP arguments, never URLs.
-- Idempotency receipts store payload hashes and resource metadata, not payloads.
-- Mutating HTTP requests require a same-origin loopback `Origin` and an
-  `Idempotency-Key` header.
-- The product does not place orders or contact sellers.
-
-## License
-
-MIT
-
-## Attribution
-
-The project scaffold was generated with
-[Start Green Stay Green](https://github.com/Geoffe-Ga/start_green_stay_green).
+MIT. Project scaffold by [Start Green Stay Green](https://github.com/Geoffe-Ga/start_green_stay_green).
