@@ -14,6 +14,7 @@ import subprocess
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit
 
 PRODUCT = os.environ["WORKSHOP_PRODUCT"]
 ORIGIN = "https://geoffe-gallinger.com"
@@ -25,8 +26,17 @@ READ_TOOLS = frozenset(os.environ["WORKSHOP_READ_TOOLS"].split(","))
 COMMAND = shlex.split(os.environ["WORKSHOP_COMMAND"])
 ISSUER = os.environ["CLERK_ISSUER"]
 KEY = os.environ["WORKSHOP_SERVICE_KEY"]
-if len(KEY) < 32 or not re.fullmatch(r"https://[a-zA-Z0-9.-]+", ISSUER):
+# The account service that checks every token. The token and the service key
+# travel on this connection, so plain HTTP is accepted only for a service on
+# Railway's private network; any other address must be HTTPS.
+ACCOUNT_SERVICE = os.getenv("CREEKMASONS_PRIVATE_ORIGIN", "http://creekmasons-auth.railway.internal:8080")
+if len(KEY) < 32 or not re.fullmatch(r"https://[a-zA-Z0-9.-]+", ISSUER) or not re.fullmatch(
+    r"https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?|http://[a-zA-Z0-9-]+\.railway\.internal(:[0-9]{1,5})?",
+    ACCOUNT_SERVICE,
+):
     raise RuntimeError("Workshop service authentication configuration is missing")
+ACCOUNT = urlsplit(ACCOUNT_SERVICE)
+ACCOUNT_PORT = ACCOUNT.port  # Reading it here refuses a port that cannot exist.
 MAX_INPUT = 256 * 1024
 CAPACITY = threading.BoundedSemaphore(12)
 VERSIONS = {"2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"}
@@ -40,7 +50,8 @@ class Rejection(Exception):
 def authorize(bearer):
     if not re.fullmatch(r"Bearer oat_[^\s]{1,4000}", bearer, re.I):
         raise Rejection(401)
-    client = http.client.HTTPConnection("creekmasons-auth.railway.internal", 8080, timeout=8)
+    connect = http.client.HTTPSConnection if ACCOUNT.scheme == "https" else http.client.HTTPConnection
+    client = connect(ACCOUNT.hostname, ACCOUNT_PORT, timeout=8)
     try:
         client.request("POST", f"/api/internal/pilot/{PRODUCT}/authorize", body=b"",
                        headers={"Authorization": bearer, "X-Creekmasons-Service-Key": KEY})
