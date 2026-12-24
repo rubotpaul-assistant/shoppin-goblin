@@ -298,22 +298,21 @@ describe("the history tool", () => {
       database,
       service,
       /** Sets the time that the next changes and reads happen at. */
-      at(instant: string): void {
+      at: (instant: string): void => {
         now = instant;
       },
-      add(title: string, status: ItemStatus = "considering") {
+      add: (title: string, status: ItemStatus = "considering") => {
         created += 1;
         return service.create({ title, status }, `create-${created}`).data;
       },
-      async history(): Promise<History> {
+      history: async (): Promise<History> => {
         const result = await client.callTool({ name: TOOL });
         return result.structuredContent as History;
       },
-      everything() {
-        return ["wishlist_items", "idempotency_receipts"].map((table) =>
+      everything: () =>
+        ["wishlist_items", "idempotency_receipts"].map((table) =>
           database.prepare(`SELECT * FROM ${table} ORDER BY 1, 2`).all(),
-        );
-      },
+        ),
     };
   }
 });
