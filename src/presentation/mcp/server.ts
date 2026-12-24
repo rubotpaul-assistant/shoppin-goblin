@@ -6,6 +6,7 @@ import {
   type ItemService,
 } from "../../application/item-service";
 import { createItemSchema, itemPatchSchema } from "../../domain/wishlist-item";
+import { identity, instructions } from "./identity";
 
 const idSchema = z.string().trim().min(1).describe("Stable wishlist item ID");
 const idempotencyKeySchema = z
@@ -21,13 +22,14 @@ export interface McpServerOptions {
 
 export function buildMcpServer(options: McpServerOptions): McpServer {
   const server = new McpServer(
-    { name: "shoppin-goblin", version: "0.1.0" },
-    { maxToolInputElements: 200 },
+    { name: "shoppin-goblin", version: "0.1.0", ...identity },
+    { instructions, maxToolInputElements: 200 },
   );
 
   server.registerTool(
     "create_item",
     {
+      title: "Add to the wishlist",
       description: "Create a wishlist item",
       inputSchema: z.strictObject({
         idempotencyKey: idempotencyKeySchema,
@@ -42,6 +44,7 @@ export function buildMcpServer(options: McpServerOptions): McpServer {
   server.registerTool(
     "get_item",
     {
+      title: "Open a wishlist item",
       description: "Get one wishlist item by its stable ID",
       inputSchema: z.strictObject({ id: idSchema }),
       annotations: readAnnotations,
@@ -52,6 +55,7 @@ export function buildMcpServer(options: McpServerOptions): McpServer {
   server.registerTool(
     "update_item",
     {
+      title: "Edit a wishlist item",
       description: "Update fields on an existing wishlist item",
       inputSchema: z.strictObject({
         id: idSchema,
@@ -67,6 +71,7 @@ export function buildMcpServer(options: McpServerOptions): McpServer {
   server.registerTool(
     "archive_item",
     {
+      title: "Archive a wishlist item",
       description: "Archive a wishlist item without deleting it",
       inputSchema: z.strictObject({
         id: idSchema,
@@ -81,6 +86,7 @@ export function buildMcpServer(options: McpServerOptions): McpServer {
   server.registerTool(
     "delete_item",
     {
+      title: "Delete a wishlist item",
       description: "Permanently delete a wishlist item",
       inputSchema: z.strictObject({
         id: idSchema,
@@ -95,6 +101,7 @@ export function buildMcpServer(options: McpServerOptions): McpServer {
   server.registerTool(
     "list_items",
     {
+      title: "Browse the wishlist",
       description: "List wishlist items in deterministic title order",
       inputSchema: z.strictObject({
         includeArchived: z.boolean().optional().default(false),
