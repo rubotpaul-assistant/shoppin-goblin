@@ -15,8 +15,14 @@ const TOOL_NAMES = [
   "delete_item",
   "list_items",
   "shoppin_show_dashboard",
+  "shoppin_show_history",
 ];
-const READ_TOOLS = ["get_item", "list_items", "shoppin_show_dashboard"];
+const READ_TOOLS = [
+  "get_item",
+  "list_items",
+  "shoppin_show_dashboard",
+  "shoppin_show_history",
+];
 
 describe("wishlist item MCP server", () => {
   let database: ReturnType<typeof openDatabase>;

@@ -14,6 +14,7 @@ import {
   readDashboardPage,
   summarizeDashboard,
 } from "./dashboard";
+import { buildHistory, HISTORY_DESCRIPTION, HISTORY_SUMMARY } from "./history";
 import { identity, instructions } from "./identity";
 
 const idSchema = z.string().trim().min(1).describe("Stable wishlist item ID");
@@ -122,6 +123,7 @@ export function buildMcpServer(options: McpServerOptions): McpServer {
   );
 
   registerDashboard(server, options.service);
+  registerHistory(server, options.service);
 
   return server;
 }
@@ -163,6 +165,21 @@ function registerDashboard(server: McpServer, service: ItemService): void {
   );
 }
 
+/** The history tool, which only the page calls. */
+function registerHistory(server: McpServer, service: ItemService): void {
+  server.registerTool(
+    "shoppin_show_history",
+    {
+      title: "Show the history",
+      description: HISTORY_DESCRIPTION,
+      inputSchema: z.strictObject({}),
+      annotations: readAnnotations,
+      _meta: { ui: { visibility: ["app"] } },
+    },
+    () => showHistory(service),
+  );
+}
+
 const readAnnotations = {
   readOnlyHint: true,
   destructiveHint: false,
@@ -186,6 +203,18 @@ function showDashboard(service: ItemService) {
     return {
       content: [{ type: "text" as const, text: summarizeDashboard(counts) }],
       structuredContent: buildDashboard(counts),
+    };
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+/** Like the dashboard, the history goes out unwrapped. */
+function showHistory(service: ItemService) {
+  try {
+    return {
+      content: [{ type: "text" as const, text: HISTORY_SUMMARY }],
+      structuredContent: buildHistory(service.listSettled().data),
     };
   } catch (error) {
     return failure(error);

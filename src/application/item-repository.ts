@@ -20,6 +20,14 @@ export interface ItemListPage {
   readonly hasMore: boolean;
 }
 
+/**
+ * An item the person has settled, with only its title. A status keeps no date of
+ * its own: updatedAt is the last change of any kind, not the day of a decision.
+ */
+export interface SettledItem extends Pick<WishlistItem, "title" | "updatedAt"> {
+  readonly status: Extract<ItemStatus, "rejected" | "archived">;
+}
+
 /** How many items have each status, zeros and archived items included. */
 export type StatusCounts = Readonly<Record<ItemStatus, number>>;
 
@@ -31,6 +39,8 @@ export interface ItemRepository {
   removeItem(id: string): boolean;
   listItems(query: ItemListQuery): ItemListPage;
   countByStatus(): StatusCounts;
+  /** Settled items last changed at or after an instant, newest first. */
+  listSettledSince(since: string): SettledItem[];
   findReceipt(operation: string, key: string): IdempotencyReceipt | null;
   insertReceipt(receipt: IdempotencyReceipt): void;
   markResourceReceiptsDeleted(resourceId: string, deletedAt: string): void;

@@ -9,12 +9,14 @@ import {
 import type {
   IdempotencyReceipt,
   ItemRepository,
+  SettledItem,
   StatusCounts,
 } from "./item-repository";
 
 const DEFAULT_OWNER = "local-owner";
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
+const YEAR_MS = 365 * 86_400_000;
 
 export type DeletionReceipt = Readonly<{ id: string; deleted: true }>;
 
@@ -158,6 +160,12 @@ export class ItemService {
 
   public countByStatus(): ServiceResult<StatusCounts> {
     return { ok: true, data: this.repository.countByStatus() };
+  }
+
+  /** The rejected and archived items that last changed in the past 365 days. */
+  public listSettled(): ServiceResult<SettledItem[]> {
+    const since = new Date(this.now().getTime() - YEAR_MS).toISOString();
+    return { ok: true, data: this.repository.listSettledSince(since) };
   }
 
   private applyPatch(
