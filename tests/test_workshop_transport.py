@@ -1,10 +1,12 @@
 """Contract for the shared, stateless Workshop MCP transport."""
+import fcntl
 import hashlib
 import http.client
 import importlib.util
 import json
 import os
 from pathlib import Path
+import tempfile
 import threading
 import unittest
 from unittest.mock import MagicMock, patch
@@ -119,6 +121,35 @@ class TransportTests(unittest.TestCase):
             _, _, body = self.request("POST", gateway.PATH, request)
             offered = json.loads(body)["result"]["capabilities"]
             self.assertEqual(offered, {"tools": {}, "resources": {}})
+
+class PageBesideToolTests(unittest.TestCase):
+    """A chat may fetch the page while the same account's tool call still runs."""
+
+    def invoke(self, method, data):
+        seen = []
+
+        async def exchange(directory, message, version):
+            seen.append(directory)
+            return {"jsonrpc": "2.0", "id": message["id"], "result": {}}
+
+        message = {"jsonrpc": "2.0", "id": 1, "method": method}
+        with patch.object(gateway, "exchange", exchange), \
+             patch.object(gateway, "DATA", data):
+            gateway.invoke(message, "account", "2025-06-18")
+        return seen[0]
+
+    def test_the_page_neither_waits_for_the_account_nor_opens_its_folder(self):
+        with tempfile.TemporaryDirectory() as folder:
+            data = Path(folder)
+            (data / "account").mkdir()
+            with (data / "account" / ".request.lock").open("a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                for method in ("resources/list", "resources/read"):
+                    self.assertNotIn(data, self.invoke(method, data).parents)
+                with self.assertRaises(gateway.Rejection) as refused:
+                    self.invoke("tools/call", data)
+                self.assertEqual(refused.exception.status, 429)
+            self.assertEqual(self.invoke("tools/call", data), data / "account")
 
 
 class AccountServiceTests(unittest.TestCase):

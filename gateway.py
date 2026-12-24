@@ -24,6 +24,7 @@ STATELESS = os.getenv("WORKSHOP_STATELESS") == "1"
 SCOPES = [PRODUCT + ":read"] if STATELESS else [PRODUCT + ":read", PRODUCT + ":write"]
 READ_TOOLS = frozenset(os.environ["WORKSHOP_READ_TOOLS"].split(","))
 COMMAND = shlex.split(os.environ["WORKSHOP_COMMAND"])
+DATA = Path("/data")
 ISSUER = os.environ["CLERK_ISSUER"]
 KEY = os.environ["WORKSHOP_SERVICE_KEY"]
 # The account service that checks every token. The token and the service key
@@ -114,10 +115,12 @@ async def exchange(directory, message, version):
 
 def invoke(message, subject, version):
     with contextlib.ExitStack() as stack:
-        if STATELESS:
+        # The dashboard page is the same for everyone, so reading it needs no
+        # account folder and never collides with a tool call that is still running.
+        if STATELESS or message["method"].startswith("resources/"):
             directory = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         else:
-            directory = Path("/data") / subject
+            directory = DATA / subject
             directory.mkdir(mode=0o700, exist_ok=True)
             lock = stack.enter_context((directory / ".request.lock").open("a"))
             try:
