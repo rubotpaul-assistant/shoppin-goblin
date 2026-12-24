@@ -4,4 +4,6 @@
 !tsconfig*.json
 !src/
 !src/**
+!dashboard/
+!dashboard/**
 !gateway.py

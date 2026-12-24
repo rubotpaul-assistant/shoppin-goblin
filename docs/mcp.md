@@ -41,6 +41,13 @@ Example client configuration after `npm run build`:
 | `archive_item` | Hide an item without deleting it | idempotent mutation |
 | `delete_item` | Permanently delete an item | idempotent, destructive mutation |
 | `list_items` | Deterministically page items by title and ID | read-only |
+| `shoppin_show_dashboard` | Show how the wishlist stands, as counts only | read-only |
+
+`shoppin_show_dashboard` returns the dashboard object itself, without the
+envelope below. Chats that support
+[MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) draw it with
+the page at `ui://shoppin-goblin/dashboard.html`; others get a one-line summary
+and a link.
 
 Every mutation requires an `idempotencyKey` containing 1–200 characters. Reuse
 the same key only when retrying the same operation and payload. A key reused
@@ -48,7 +55,7 @@ with a changed payload returns `CONFLICT`.
 
 ## Envelopes
 
-Successful tools return both text and structured content using the shared
+The other tools return both text and structured content using the shared
 service envelope:
 
 ```json

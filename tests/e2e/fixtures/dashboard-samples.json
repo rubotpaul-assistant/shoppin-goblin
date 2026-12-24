@@ -1,0 +1,368 @@
+{
+  "macro": {
+    "version": 1,
+    "goblin": "macro",
+    "empty": false,
+    "main": {
+      "value": "1,420",
+      "label": "calories"
+    },
+    "line": "4 things logged today",
+    "bubbles": [
+      {
+        "glyph": "egg",
+        "value": "86 g",
+        "label": "protein"
+      },
+      {
+        "glyph": "bread",
+        "value": "150 g",
+        "label": "carbs"
+      },
+      {
+        "glyph": "avocado",
+        "value": "52 g",
+        "label": "fat"
+      }
+    ],
+    "action": {
+      "label": "Log food",
+      "say": "I'd like to log some food."
+    },
+    "link": "https://geoffe-gallinger.com/workshop/macro-goblin/dashboard/"
+  },
+  "iron": {
+    "version": 1,
+    "goblin": "iron",
+    "empty": false,
+    "main": {
+      "value": "2 of 3",
+      "label": "lifts done"
+    },
+    "line": "Shoulder press is next",
+    "bubbles": [
+      {
+        "glyph": "barbell",
+        "value": "95 lb",
+        "label": "Back squat"
+      },
+      {
+        "glyph": "kettle",
+        "value": "60 lb",
+        "label": "Bent-over row"
+      },
+      {
+        "glyph": "dumbbell",
+        "value": "40 lb",
+        "label": "Shoulder press"
+      }
+    ],
+    "action": {
+      "label": "Record this lift",
+      "say": "I'd like to record my next lift."
+    },
+    "link": "https://geoffe-gallinger.com/workshop/iron-goblin/dashboard/"
+  },
+  "habit": {
+    "version": 1,
+    "goblin": "habit",
+    "empty": false,
+    "main": {
+      "value": "2 of 3",
+      "label": "done today"
+    },
+    "line": "Reading, whenever you like",
+    "bubbles": [
+      {
+        "glyph": "shoe",
+        "value": "Done",
+        "label": "Walk"
+      },
+      {
+        "glyph": "mat",
+        "value": "Done",
+        "label": "Stretch"
+      },
+      {
+        "glyph": "book",
+        "value": "Open",
+        "label": "Read"
+      }
+    ],
+    "action": {
+      "label": "Check one off",
+      "say": "I'd like to check off a habit."
+    },
+    "link": "https://geoffe-gallinger.com/workshop/habit-goblin/dashboard/"
+  },
+  "mood": {
+    "version": 1,
+    "goblin": "mood",
+    "empty": false,
+    "main": {
+      "value": "9",
+      "label": "check-ins"
+    },
+    "line": "This week, in your own words",
+    "bubbles": [
+      {
+        "glyph": "angry",
+        "value": "4 times",
+        "label": "Angry"
+      },
+      {
+        "glyph": "happy",
+        "value": "3 times",
+        "label": "Happy"
+      },
+      {
+        "glyph": "calm",
+        "value": "2 times",
+        "label": "Calm"
+      }
+    ],
+    "action": {
+      "label": "Check in",
+      "say": "I'd like to check in."
+    },
+    "link": "https://geoffe-gallinger.com/workshop/mood-goblin/dashboard/",
+    "wheel": [
+      {
+        "name": "Happy",
+        "count": 3,
+        "shades": [
+          {
+            "name": "Hopeful",
+            "count": 2
+          },
+          {
+            "name": "Proud",
+            "count": 1
+          }
+        ]
+      },
+      {
+        "name": "Calm",
+        "count": 2,
+        "shades": [
+          {
+            "name": "Settled",
+            "count": 2
+          }
+        ]
+      },
+      {
+        "name": "Angry",
+        "count": 4,
+        "shades": [
+          {
+            "name": "Frustrated",
+            "count": 3
+          },
+          {
+            "name": "Furious",
+            "count": 1
+          }
+        ]
+      },
+      {
+        "name": "Sad",
+        "count": 1,
+        "shades": [
+          {
+            "name": "Lonely",
+            "count": 1
+          }
+        ]
+      },
+      {
+        "name": "Tired",
+        "count": 2,
+        "shades": [
+          {
+            "name": "Drained",
+            "count": 1
+          },
+          {
+            "name": "Sleepy",
+            "count": 1
+          }
+        ]
+      }
+    ]
+  },
+  "gumption": {
+    "version": 1,
+    "goblin": "gumption",
+    "empty": false,
+    "main": {
+      "value": "5",
+      "label": "days in a row"
+    },
+    "line": "8 asks tried so far",
+    "bubbles": [
+      {
+        "glyph": "yes",
+        "value": "3",
+        "label": "said yes"
+      },
+      {
+        "glyph": "no",
+        "value": "4",
+        "label": "said no"
+      },
+      {
+        "glyph": "partly",
+        "value": "1",
+        "label": "partly"
+      }
+    ],
+    "action": {
+      "label": "I asked",
+      "say": "I made my ask. Let's record it."
+    },
+    "link": "https://geoffe-gallinger.com/workshop/gumption-goblin/dashboard/",
+    "streak": {
+      "days": 5
+    },
+    "next": {
+      "text": "Ask someone for a book tip."
+    },
+    "list": {
+      "done": [
+        {
+          "title": "Ask for a table by the window",
+          "mark": "no"
+        },
+        {
+          "title": "Ask a stranger for directions",
+          "mark": "yes"
+        },
+        {
+          "title": "Ask for a sample",
+          "mark": "partly"
+        }
+      ],
+      "done_total": 8
+    }
+  },
+  "freedom": {
+    "version": 1,
+    "goblin": "freedom",
+    "empty": false,
+    "main": {
+      "value": "3",
+      "label": "waiting"
+    },
+    "line": "No hurry on any of them",
+    "bubbles": [
+      {
+        "glyph": "mail",
+        "value": "2",
+        "label": "noted"
+      },
+      {
+        "glyph": "half",
+        "value": "1",
+        "label": "under way"
+      },
+      {
+        "glyph": "bird",
+        "value": "5",
+        "label": "checked off"
+      }
+    ],
+    "action": {
+      "label": "Open one",
+      "say": "I'd like to open something from my log."
+    },
+    "link": "https://geoffe-gallinger.com/workshop/freedom-goblin/dashboard/",
+    "list": {
+      "open": [
+        {
+          "title": "The long meeting"
+        },
+        {
+          "title": "A message I put off"
+        },
+        {
+          "title": "Untitled moment"
+        }
+      ],
+      "open_total": 3,
+      "done": [
+        {
+          "title": "The missed train"
+        },
+        {
+          "title": "A short reply"
+        }
+      ],
+      "done_total": 5
+    }
+  },
+  "shoppin": {
+    "version": 1,
+    "goblin": "shoppin",
+    "empty": false,
+    "main": {
+      "value": "6",
+      "label": "on the list"
+    },
+    "line": "One is ready to decide",
+    "bubbles": [
+      {
+        "glyph": "think",
+        "value": "3",
+        "label": "thinking"
+      },
+      {
+        "glyph": "wait",
+        "value": "2",
+        "label": "waiting"
+      },
+      {
+        "glyph": "bag",
+        "value": "1",
+        "label": "ready"
+      }
+    ],
+    "action": {
+      "label": "Add something",
+      "say": "I'd like to add something to my wishlist."
+    },
+    "link": "https://geoffe-gallinger.com/workshop/shoppin-goblin/dashboard/"
+  },
+  "wavelength": {
+    "version": 1,
+    "goblin": "wavelength",
+    "empty": false,
+    "main": {
+      "value": "Rising",
+      "label": "phase 1 of 6"
+    },
+    "line": "Three words for this phase",
+    "bubbles": [
+      {
+        "glyph": "anchor",
+        "value": "Beige",
+        "label": "Commitment"
+      },
+      {
+        "glyph": "spark",
+        "value": "Purple",
+        "label": "Inspiration"
+      },
+      {
+        "glyph": "flag",
+        "value": "Red",
+        "label": "Leading"
+      }
+    ],
+    "action": {
+      "label": "Next phase",
+      "say": "Show me the next phase."
+    },
+    "link": "https://geoffe-gallinger.com/workshop/wavelength-goblin/dashboard/"
+  }
+}

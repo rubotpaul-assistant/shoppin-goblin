@@ -1,4 +1,4 @@
-import type { WishlistItem } from "../domain/wishlist-item";
+import type { ItemStatus, WishlistItem } from "../domain/wishlist-item";
 
 export interface IdempotencyReceipt {
   readonly operation: string;
@@ -20,6 +20,9 @@ export interface ItemListPage {
   readonly hasMore: boolean;
 }
 
+/** How many items have each status, zeros and archived items included. */
+export type StatusCounts = Readonly<Record<ItemStatus, number>>;
+
 export interface ItemRepository {
   transaction<Result>(work: () => Result): Result;
   findItem(id: string): WishlistItem | null;
@@ -27,6 +30,7 @@ export interface ItemRepository {
   replaceItem(item: WishlistItem): void;
   removeItem(id: string): boolean;
   listItems(query: ItemListQuery): ItemListPage;
+  countByStatus(): StatusCounts;
   findReceipt(operation: string, key: string): IdempotencyReceipt | null;
   insertReceipt(receipt: IdempotencyReceipt): void;
   markResourceReceiptsDeleted(resourceId: string, deletedAt: string): void;

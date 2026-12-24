@@ -87,6 +87,39 @@ class TransportTests(unittest.TestCase):
             self.assertEqual(self.request("POST", gateway.PATH, request)[0], 403)
             self.assertEqual(invoke.call_count, 1)
 
+    def test_a_reader_can_open_the_dashboard_page_and_no_other(self):
+        page, other = {"uri": gateway.PAGE}, {"uri": "file:///data/other"}
+        listed = {"jsonrpc": "2.0", "id": 1, "result": {"resources": [page, other]}}
+        request = dict(jsonrpc="2.0", id=1, method="resources/list")
+        with patch.object(gateway, "authorize", return_value=("account", {"test:read"})), \
+             patch.object(gateway, "invoke", return_value=listed) as invoke:
+            _, _, body = self.request("POST", gateway.PATH, request)
+            self.assertEqual(json.loads(body)["result"]["resources"], [page])
+            request["method"] = "resources/read"
+            for params in (other, {}, None):
+                with self.subTest(params=params):
+                    _, _, body = self.request("POST", gateway.PATH, {**request, "params": params})
+                    self.assertEqual(json.loads(body)["error"]["code"], -32002)
+            self.assertEqual(invoke.call_count, 1)
+            self.request("POST", gateway.PATH, {**request, "params": page})
+            self.assertEqual(invoke.call_args.args[0]["params"], page)
+
+    def test_the_page_needs_the_read_scope(self):
+        request = dict(jsonrpc="2.0", id=1, method="resources/list")
+        with patch.object(gateway, "authorize", return_value=("account", {"test:write"})), \
+             patch.object(gateway, "invoke") as invoke:
+            self.assertEqual(self.request("POST", gateway.PATH, request)[0], 403)
+            invoke.assert_not_called()
+
+    def test_the_handshake_offers_tools_and_the_page(self):
+        request = dict(jsonrpc="2.0", id=1, method="initialize")
+        result = {"jsonrpc": "2.0", "id": 1, "result": {"capabilities": {"logging": {}}}}
+        with patch.object(gateway, "authorize", return_value=("account", {"test:read"})), \
+             patch.object(gateway, "invoke", return_value=result):
+            _, _, body = self.request("POST", gateway.PATH, request)
+            offered = json.loads(body)["result"]["capabilities"]
+            self.assertEqual(offered, {"tools": {}, "resources": {}})
+
 
 class AccountServiceTests(unittest.TestCase):
     def authorize(self, module, tls, plain):
