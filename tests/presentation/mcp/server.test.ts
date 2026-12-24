@@ -50,9 +50,9 @@ describe("wishlist item MCP server", () => {
     expect(client.getInstructions()).toContain("Shoppin' Goblin");
     // Claude's limits: one inline PNG, 64 to 128 px, under 10 KB, in a serverInfo
     // under about 16,000 characters.
-    const [icon] = info.icons!;
+    const icon = info.icons?.[0];
     const png = Buffer.from(
-      icon!.src.replace("data:image/png;base64,", ""),
+      icon?.src.replace("data:image/png;base64,", "") ?? "",
       "base64",
     );
     expect(png.subarray(1, 4).toString()).toBe("PNG");
