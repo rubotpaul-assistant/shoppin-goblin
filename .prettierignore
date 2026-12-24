@@ -7,3 +7,5 @@ coverage
 *.yml
 .github/
 scripts/
+# An exact copy from Geoffe-Ga/geoffe-gallinger; a test checks its hash.
+dashboard/goblin-dashboard.html

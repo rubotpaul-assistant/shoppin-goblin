@@ -17,14 +17,17 @@ GitHub issues. Commands and outcomes are recorded in each issue's pull request.
 
 The shipped item lifecycle is slice #3. The six tools are `create_item`,
 `get_item`, `update_item`, `archive_item`, `delete_item` and `list_items`.
+A seventh, `shoppin_show_dashboard`, draws the wishlist's counts as a card.
 Slices #4–9 remain open. In particular, storing a source URL records the link
 without fetching prices. The beta has no purchase-record or export tools.
 
 The Playwright suite uses real Chromium, the built browser bundle and a real
 stdio MCP client sharing a temporary SQLite database. At 375 and 1280 pixels
 it verifies independent simultaneous edits, stale deletion recovery, editor
-focus and long-title wrapping. The local browser and stdio server can share a
-database on the same machine. The hosted connector has its own per-tester store.
+focus and long-title wrapping. It also draws every goblin's sample dashboard in
+a sandboxed frame, at chat and phone sizes, and keeps the pictures. The local
+browser and stdio server can share a database on the same machine. The hosted
+connector has its own per-tester store.
 
 ## Issue #3 requirements
 

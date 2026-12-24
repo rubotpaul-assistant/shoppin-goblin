@@ -40,6 +40,7 @@ test("runs the item lifecycle and concurrent idempotency over spawned stdio", as
       "delete_item",
       "get_item",
       "list_items",
+      "shoppin_show_dashboard",
       "update_item",
     ]);
 

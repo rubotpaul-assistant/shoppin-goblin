@@ -72,5 +72,6 @@ export const instructions = [
   "Shoppin' Goblin keeps a private wishlist for the signed-in",
   "account: what caught someone's eye, why, and what they decided. It",
   "cannot buy anything or contact a seller. Archiving keeps an item",
-  "out of the way; deleting is permanent.",
+  "out of the way; deleting is permanent. shoppin_show_dashboard draws",
+  "where the wishlist stands as a card.",
 ].join(" ");

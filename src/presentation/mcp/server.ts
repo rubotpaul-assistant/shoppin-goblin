@@ -6,6 +6,14 @@ import {
   type ItemService,
 } from "../../application/item-service";
 import { createItemSchema, itemPatchSchema } from "../../domain/wishlist-item";
+import {
+  buildDashboard,
+  DASHBOARD_DESCRIPTION,
+  PAGE_TYPE,
+  PAGE_URI,
+  readDashboardPage,
+  summarizeDashboard,
+} from "./dashboard";
 import { identity, instructions } from "./identity";
 
 const idSchema = z.string().trim().min(1).describe("Stable wishlist item ID");
@@ -113,7 +121,46 @@ export function buildMcpServer(options: McpServerOptions): McpServer {
     (input) => execute(() => options.service.list(input)),
   );
 
+  registerDashboard(server, options.service);
+
   return server;
+}
+
+/** The dashboard tool, and the page an MCP Apps chat draws its result with. */
+function registerDashboard(server: McpServer, service: ItemService): void {
+  server.registerTool(
+    "shoppin_show_dashboard",
+    {
+      title: "Show the dashboard",
+      description: DASHBOARD_DESCRIPTION,
+      inputSchema: z.strictObject({}),
+      annotations: readAnnotations,
+      _meta: { ui: { resourceUri: PAGE_URI } },
+    },
+    () => showDashboard(service),
+  );
+
+  const pageMeta = { ui: { prefersBorder: false } };
+  server.registerResource(
+    "shoppin-dashboard",
+    PAGE_URI,
+    {
+      title: "Shoppin' dashboard",
+      description: "Draws the card that shoppin_show_dashboard returns.",
+      mimeType: PAGE_TYPE,
+      _meta: pageMeta,
+    },
+    () => ({
+      contents: [
+        {
+          uri: PAGE_URI,
+          mimeType: PAGE_TYPE,
+          text: readDashboardPage(),
+          _meta: pageMeta,
+        },
+      ],
+    }),
+  );
 }
 
 const readAnnotations = {
@@ -132,6 +179,19 @@ function mutationAnnotations(destructive: boolean) {
   } as const;
 }
 
+/** The page reads the dashboard object itself, so it goes out unwrapped. */
+function showDashboard(service: ItemService) {
+  try {
+    const counts = service.countByStatus().data;
+    return {
+      content: [{ type: "text" as const, text: summarizeDashboard(counts) }],
+      structuredContent: buildDashboard(counts),
+    };
+  } catch (error) {
+    return failure(error);
+  }
+}
+
 function execute(work: () => object) {
   try {
     const result = toRecord(work());
@@ -140,13 +200,17 @@ function execute(work: () => object) {
       structuredContent: result,
     };
   } catch (error) {
-    const safeError = toSafeError(error);
-    return {
-      isError: true,
-      content: [{ type: "text" as const, text: JSON.stringify(safeError) }],
-      structuredContent: safeError,
-    };
+    return failure(error);
   }
+}
+
+function failure(error: unknown) {
+  const safeError = toSafeError(error);
+  return {
+    isError: true,
+    content: [{ type: "text" as const, text: JSON.stringify(safeError) }],
+    structuredContent: safeError,
+  };
 }
 
 function toSafeError(error: unknown): Record<string, unknown> {

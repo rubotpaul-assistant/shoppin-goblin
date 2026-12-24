@@ -28,27 +28,38 @@ test("two testers can reconnect to independent stores over stdio", async () => {
   const b = join(root, "second");
   mkdirSync(a);
   mkdirSync(b);
-  async function call(directory, name, args) {
+  async function ask(directory, question) {
     const client = new Client({ name: "workshop-check", version: "1" });
     const transport = new StdioClientTransport({
       command: process.execPath,
       args: [entry],
+      cwd: directory,
       env: { WORKSHOP_DATA_DIR: directory },
       stderr: "ignore",
     });
     try {
       await client.connect(transport);
-      const result = await client.callTool({ name, arguments: args });
-      assert.ok(!result.isError);
-      return JSON.stringify(result.structuredContent);
+      return await question(client);
     } finally {
       await client.close();
     }
   }
+  const call = (directory, name, args) =>
+    ask(directory, async (client) => {
+      const result = await client.callTool({ name, arguments: args });
+      assert.ok(!result.isError);
+      return JSON.stringify(result.structuredContent);
+    });
   try {
     await call(a, "create_item", { item: { title: "Sentinel" }, idempotencyKey: "test" });
     assert.doesNotMatch(await call(b, "list_items", {}), /Sentinel/);
     assert.match(await call(a, "list_items", {}), /Sentinel/);
+    // The gateway starts the server in the account's folder, so the built server
+    // has to find the dashboard page from its own location.
+    assert.match(await call(a, "shoppin_show_dashboard", {}), /"value":"1"/);
+    const uri = "ui://shoppin-goblin/dashboard.html";
+    const { contents } = await ask(a, (client) => client.readResource({ uri }));
+    assert.match(contents[0].text, /^<!doctype html>/i);
   } finally {
     rmSync(root, { force: true, recursive: true });
   }

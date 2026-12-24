@@ -46,7 +46,7 @@ describe("MCP application data configuration", () => {
     await client.connect(clientTransport);
     const server = await serverPromise;
 
-    expect((await client.listTools()).tools).toHaveLength(6);
+    expect((await client.listTools()).tools).toHaveLength(7);
 
     await client.close();
     await server.close();

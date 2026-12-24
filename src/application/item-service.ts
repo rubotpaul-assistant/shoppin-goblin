@@ -6,7 +6,11 @@ import {
   type ItemPatch,
   type WishlistItem,
 } from "../domain/wishlist-item";
-import type { IdempotencyReceipt, ItemRepository } from "./item-repository";
+import type {
+  IdempotencyReceipt,
+  ItemRepository,
+  StatusCounts,
+} from "./item-repository";
 
 const DEFAULT_OWNER = "local-owner";
 const DEFAULT_LIMIT = 50;
@@ -150,6 +154,10 @@ export class ItemService {
         ? encodeCursor({ title: lastItem.title, id: lastItem.id })
         : null;
     return { ok: true, data: { items: page.items, nextCursor } };
+  }
+
+  public countByStatus(): ServiceResult<StatusCounts> {
+    return { ok: true, data: this.repository.countByStatus() };
   }
 
   private applyPatch(

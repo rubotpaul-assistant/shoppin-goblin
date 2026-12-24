@@ -14,7 +14,9 @@ const TOOL_NAMES = [
   "archive_item",
   "delete_item",
   "list_items",
+  "shoppin_show_dashboard",
 ];
+const READ_TOOLS = ["get_item", "list_items", "shoppin_show_dashboard"];
 
 describe("wishlist item MCP server", () => {
   let database: ReturnType<typeof openDatabase>;
@@ -72,7 +74,7 @@ describe("wishlist item MCP server", () => {
     for (const tool of response.tools) {
       expect(tool.inputSchema.type).toBe("object");
       expect(tool.annotations?.readOnlyHint).toBe(
-        tool.name === "get_item" || tool.name === "list_items",
+        READ_TOOLS.includes(tool.name),
       );
       expect(tool.annotations?.destructiveHint).toBe(
         tool.name === "delete_item",

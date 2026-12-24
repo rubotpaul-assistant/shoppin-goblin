@@ -6,6 +6,7 @@ import type {
   ItemListPage,
   ItemListQuery,
   ItemRepository,
+  StatusCounts,
 } from "../application/item-repository";
 import {
   ITEM_PRIORITIES,
@@ -28,6 +29,11 @@ const itemRowSchema = z.object({
   status: z.enum(ITEM_STATUSES),
   created_at: z.string(),
   updated_at: z.string(),
+});
+
+const statusCountRowSchema = z.object({
+  status: z.enum(ITEM_STATUSES),
+  count: z.number().int(),
 });
 
 const receiptRowSchema = z.object({
@@ -136,6 +142,28 @@ export class SqliteItemRepository implements ItemRepository {
       items: rows.slice(0, query.limit),
       hasMore: rows.length > query.limit,
     };
+  }
+
+  public countByStatus(): StatusCounts {
+    const counts = {
+      considering: 0,
+      researching: 0,
+      waiting: 0,
+      ready: 0,
+      purchased: 0,
+      rejected: 0,
+      archived: 0,
+    };
+    const rows = this.database
+      .prepare(
+        "SELECT status, COUNT(*) AS count FROM wishlist_items GROUP BY status",
+      )
+      .all();
+    for (const row of rows) {
+      const { status, count } = statusCountRowSchema.parse(row);
+      counts[status] = count;
+    }
+    return counts;
   }
 
   public findReceipt(
