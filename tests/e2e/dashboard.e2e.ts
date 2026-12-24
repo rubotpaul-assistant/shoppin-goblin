@@ -124,10 +124,17 @@ test("pressing a feeling opens its shades, and pressing again goes back", async 
   );
 
   for (const feeling of samples.mood.wheel) {
+    // The bubble says its shades aloud, before and after it opens.
+    const spoken = `${feeling.name} ${feeling.count}: ${feeling.shades
+      .map((shade) => `${shade.name} ${shade.count}`)
+      .join(", ")}`;
     await card
-      .getByRole("button", { name: `${feeling.name} ${feeling.count}. Open` })
+      .getByRole("button", { name: `${spoken}. Open`, exact: true })
       .click();
-    const back = card.getByRole("button", { name: "Back to all feelings" });
+    const back = card.getByRole("button", {
+      name: `${spoken}. Back to all feelings`,
+      exact: true,
+    });
     await expect(back).toBeVisible();
     for (const shade of feeling.shades) {
       await expect(back.getByText(shade.name, { exact: true })).toBeVisible();
