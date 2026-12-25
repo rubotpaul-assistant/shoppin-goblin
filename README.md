@@ -23,7 +23,8 @@ To try the hosted connector, sign in through the
 [Workshop product page](https://geoffe-gallinger.com/workshop/shoppin-goblin/).
 Workshop keeps a separate wishlist for your account. Ask to see your dashboard
 for a card with how many things you're thinking over, waiting on or ready to
-decide. The local browser uses the database on your computer.
+decide. The dashboard page can also open the past year of things you let go or put
+away, by title. The local browser uses the database on your computer.
 
 ## Use it from an agent
 

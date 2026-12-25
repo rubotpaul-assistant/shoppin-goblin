@@ -9,6 +9,7 @@ import {
   type TestInfo,
 } from "@playwright/test";
 
+import { histories } from "./fixtures/dashboard-histories";
 import samples from "./fixtures/dashboard-samples.json";
 
 /*
@@ -39,6 +40,7 @@ interface ChatSetup {
   readonly html: string;
   readonly result: object;
   readonly theme: Theme;
+  readonly history?: object;
 }
 
 type Theme = "light" | "dark";
@@ -52,6 +54,16 @@ const THEMES = ["light", "dark"] as const;
 const CARD_WIDTHS = [330, 390];
 const PHONE = { width: 390, height: 844 };
 const MINIMUM_TAP = 44;
+/** Something that only the goblin's history says. */
+const HISTORY_WORDS = {
+  macro: "Each dot is one day",
+  iron: "Each dot is a workout",
+  habit: "A bigger bubble means more",
+  mood: "This week",
+  gumption: "Half a stamp",
+  freedom: "No date",
+  shoppin: "Desk lamp",
+};
 
 for (const sample of GOBLINS) {
   for (const theme of THEMES) {
@@ -103,8 +115,11 @@ for (const sample of GOBLINS) {
       );
 
       await expect(card.locator("#app.page")).toBeVisible();
+      // Mood's page says its number above the circles.
+      const { value, label } = sample.main;
+      const said = sample.goblin === "mood" ? `${value} ${label}` : value;
       await expect(
-        card.locator(".hero").getByText(sample.main.value, { exact: true }),
+        card.locator(".sky").getByText(said, { exact: true }),
       ).toBeVisible();
       await expectNoSidewaysOverflow(card, PHONE.width);
       await expectEasyButtons(card, 2);
@@ -114,35 +129,108 @@ for (const sample of GOBLINS) {
   }
 }
 
-test("pressing a feeling opens its shades, and pressing again goes back", async ({
+for (const goblin of Object.keys(histories) as (keyof typeof histories)[]) {
+  for (const theme of THEMES) {
+    test(`${goblin} draws its history on a ${theme} phone`, async ({
+      page,
+    }, testInfo) => {
+      const requests = watchRequests(page);
+      const card = await openHistory(page, histories[goblin], theme);
+
+      await expect(card.getByText(HISTORY_WORDS[goblin])).toBeVisible();
+      await expectNoSidewaysOverflow(card, PHONE.width);
+      await expectEasyButtons(card, 20);
+      await attachPicture(page, testInfo, `${goblin}-history-${theme}.png`);
+      await expect
+        .poll(() => paramsOf(page, "tools/call"))
+        .toEqual([
+          { name: expect.stringMatching(/_show_history$/u), arguments: {} },
+        ]);
+      expect(requests).toEqual([]);
+    });
+  }
+}
+
+test("a card asks for no history until it is opened", async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await openCard(page, samples.macro, "light", histories.macro);
+  expect(await paramsOf(page, "tools/call")).toEqual([]);
+});
+
+test("a line shows, hides and is read with the slider", async ({ page }) => {
+  const card = await openHistory(page, histories.macro, "light");
+  const strips = card.locator(".strip");
+  await expect(strips).toHaveCount(2);
+
+  await card.getByRole("button", { name: "Fiber" }).click();
+  await expect(strips).toHaveCount(3);
+  await expect(card.getByRole("button", { name: "Fiber" })).toBeFocused();
+  await expectNoSidewaysOverflow(card, PHONE.width);
+
+  const slider = card.getByRole("slider");
+  const newest = await slider.getAttribute("aria-valuetext");
+  await slider.press("ArrowLeft");
+  await expect(slider).toBeFocused();
+  await expect(slider).not.toHaveAttribute("aria-valuetext", newest ?? "");
+
+  for (const range of ["3 months", "Year"]) {
+    await card.getByRole("button", { name: range, exact: true }).click();
+    await expectNoSidewaysOverflow(card, PHONE.width);
+  }
+});
+
+test("a finger on the graph moves every line to the same day", async ({
   page,
 }) => {
-  await page.setViewportSize(PHONE);
-  const card = await openCard(page, samples.mood, "light");
-  await page.evaluate(() =>
-    (window as unknown as ChatWindow).chat.goFullscreen(),
-  );
+  const card = await openHistory(page, histories.macro, "light");
+  const words = card.locator("[data-when]");
+  const before = await words.textContent();
+  const plot = card.locator("[data-plot]").first();
+  await plot.scrollIntoViewIfNeeded();
+  const box = await plot.boundingBox();
+  const [x, y] = [(box?.x ?? 0) + 200, (box?.y ?? 0) + 30];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 60, y);
+  const middle = await words.textContent();
+  await page.mouse.move(x - 150, y);
+  const end = await words.textContent();
+  await page.mouse.up();
+  expect(new Set([before, middle, end]).size).toBe(3);
+});
 
-  for (const feeling of samples.mood.wheel) {
-    // The bubble says its shades aloud, before and after it opens.
-    const spoken = `${feeling.name} ${feeling.count}: ${feeling.shades
-      .map((shade) => `${shade.name} ${shade.count}`)
-      .join(", ")}`;
-    await card
-      .getByRole("button", { name: `${spoken}. Open`, exact: true })
-      .click();
-    const back = card.getByRole("button", {
-      name: `${spoken}. Back to all feelings`,
-      exact: true,
-    });
-    await expect(back).toBeVisible();
-    for (const shade of feeling.shades) {
-      await expect(back.getByText(shade.name, { exact: true })).toBeVisible();
-    }
-    await expectNoSidewaysOverflow(card, PHONE.width);
-    await back.click();
-    await expect(back).toHaveCount(0);
-  }
+test("Mood fills the screen and turns back a week", async ({ page }) => {
+  const card = await openHistory(page, histories.mood, "light");
+  const circles = card.locator('.big [role="img"] .rim');
+  const widths = await circles.evaluateAll((all) =>
+    all.map((circle) => circle.getBoundingClientRect().width),
+  );
+  expect(Math.min(...widths)).toBeGreaterThan(PHONE.width / 2);
+
+  await card.getByRole("button", { name: "Earlier" }).click();
+  await expect(card.getByText("8 check-ins")).toBeVisible();
+  // Letters stay inside the bubble they name, however long the word is.
+  const spills = await card.locator(".big text").evaluateAll((all) =>
+    all
+      .filter((words) => {
+        // A shade's name comes after its number, and that after its bubble.
+        const bubble =
+          words.getAttribute("font-weight") === "600"
+            ? words.previousElementSibling?.previousElementSibling
+            : words.parentElement?.querySelector(".rim");
+        const [inner, outer] = [words, bubble].map((part) =>
+          part?.getBoundingClientRect(),
+        );
+        return (
+          !inner ||
+          !outer ||
+          inner.left < outer.left ||
+          inner.right > outer.right
+        );
+      })
+      .map((words) => words.textContent),
+  );
+  expect(spills).toEqual([]);
 });
 
 /** Put the page in a chat, and wait until the chat has sized its card. */
@@ -150,12 +238,13 @@ async function openCard(
   page: Page,
   result: object,
   theme: Theme,
+  history?: object,
 ): Promise<FrameLocator> {
   await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
   await page.setContent(
     '<!doctype html><title>Chat</title><body style="margin: 0"></body>',
   );
-  await page.evaluate(startChat, { html: PAGE_HTML, result, theme });
+  await page.evaluate(startChat, { html: PAGE_HTML, result, theme, history });
   const card = page.frameLocator("iframe");
   await expect(card.locator("#app.card")).toBeVisible();
   await card.locator("html").evaluate(async () => {
@@ -165,8 +254,26 @@ async function openCard(
   return card;
 }
 
+/** Open a goblin's full page, and wait for its history. */
+async function openHistory(
+  page: Page,
+  history: { goblin: string },
+  theme: Theme,
+): Promise<FrameLocator> {
+  await page.setViewportSize(PHONE);
+  const sample = GOBLINS.find(({ goblin }) => goblin === history.goblin);
+  const card = await openCard(page, sample ?? {}, theme, history);
+  await page.evaluate(() =>
+    (window as unknown as ChatWindow).chat.goFullscreen(),
+  );
+  await expect(card.locator("#app.page")).toBeVisible();
+  await expect(card.getByText("Getting your history")).toHaveCount(0);
+  await expect(card.getByText("history didn’t load")).toHaveCount(0);
+  return card;
+}
+
 /** The chat's side of MCP Apps (2026-01-26). It runs in the browser. */
-function startChat({ html, result, theme }: ChatSetup): void {
+function startChat({ html, result, theme, history }: ChatSetup): void {
   const frame = document.createElement("iframe");
   frame.title = "Dashboard";
   frame.setAttribute("sandbox", "allow-scripts");
@@ -185,7 +292,11 @@ function startChat({ html, result, theme }: ChatSetup): void {
       {
         protocolVersion: "2026-01-26",
         hostInfo: { name: "test", version: "1" },
-        hostCapabilities: { message: {}, openLinks: {} },
+        hostCapabilities: {
+          message: {},
+          openLinks: {},
+          ...(history && { serverTools: {} }),
+        },
         hostContext: {
           theme,
           displayMode: "inline",
@@ -194,6 +305,7 @@ function startChat({ html, result, theme }: ChatSetup): void {
       },
     ],
     ["ui/message", {}],
+    ["tools/call", { content: [], structuredContent: history }],
     ["ui/request-display-mode", { mode: "fullscreen" }],
   ]);
 

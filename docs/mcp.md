@@ -42,12 +42,21 @@ Example client configuration after `npm run build`:
 | `delete_item` | Permanently delete an item | idempotent, destructive mutation |
 | `list_items` | Deterministically page items by title and ID | read-only |
 | `shoppin_show_dashboard` | Show how the wishlist stands, as counts only | read-only |
+| `shoppin_show_history` | Give the dashboard page a year of items let go or put away | read-only |
 
 `shoppin_show_dashboard` returns the dashboard object itself, without the
 envelope below. Chats that support
 [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) draw it with
 the page at `ui://shoppin-goblin/dashboard.html`; others get a one-line summary
 and a link.
+
+`shoppin_show_history` also returns its object without the envelope. It is for
+that page only (`_meta.ui.visibility` is `["app"]`). "Let go" is an item whose
+status is `rejected`, and "put away" is one that is `archived`. Archiving
+replaces the status, so an item rejected and then archived counts as put away.
+It covers items last changed in the past 365 days, newest first: up to 200 with
+a shortened title, and the full count in `total`. The store doesn't keep the day
+of a decision, so `at` is the last change of any kind.
 
 Every mutation requires an `idempotencyKey` containing 1–200 characters. Reuse
 the same key only when retrying the same operation and payload. A key reused

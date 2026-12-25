@@ -18,6 +18,8 @@ GitHub issues. Commands and outcomes are recorded in each issue's pull request.
 The shipped item lifecycle is slice #3. The six tools are `create_item`,
 `get_item`, `update_item`, `archive_item`, `delete_item` and `list_items`.
 A seventh, `shoppin_show_dashboard`, draws the wishlist's counts as a card.
+An eighth, `shoppin_show_history`, gives the dashboard page a year of items let
+go or put away.
 Slices #4–9 remain open. In particular, storing a source URL records the link
 without fetching prices. The beta has no purchase-record or export tools.
 

@@ -6,6 +6,7 @@ import type {
   ItemListPage,
   ItemListQuery,
   ItemRepository,
+  SettledItem,
   StatusCounts,
 } from "../application/item-repository";
 import {
@@ -34,6 +35,12 @@ const itemRowSchema = z.object({
 const statusCountRowSchema = z.object({
   status: z.enum(ITEM_STATUSES),
   count: z.number().int(),
+});
+
+const settledRowSchema = z.object({
+  title: z.string(),
+  status: z.enum(["rejected", "archived"]),
+  updated_at: z.string(),
 });
 
 const receiptRowSchema = z.object({
@@ -164,6 +171,22 @@ export class SqliteItemRepository implements ItemRepository {
       counts[status] = count;
     }
     return counts;
+  }
+
+  public listSettledSince(since: string): SettledItem[] {
+    return this.database
+      .prepare(
+        `
+        SELECT title, status, updated_at FROM wishlist_items
+        WHERE status IN ('rejected', 'archived') AND updated_at >= ?
+        ORDER BY updated_at DESC, title COLLATE NOCASE ASC, id ASC
+      `,
+      )
+      .all(since)
+      .map((row) => {
+        const { title, status, updated_at } = settledRowSchema.parse(row);
+        return { title, status, updatedAt: updated_at };
+      });
   }
 
   public findReceipt(
