@@ -4,7 +4,8 @@ const tseslint = require("typescript-eslint");
 
 module.exports = tseslint.config(
   {
-    ignores: ["coverage/", "dist/", "node_modules/"],
+    // .railway/ imports Railway's own package, which this app doesn't install.
+    ignores: ["coverage/", "dist/", "node_modules/", ".railway/"],
   },
   eslint.configs.recommended,
   {
