@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -19,7 +20,7 @@ import { buildMcpServer } from "../../../src/presentation/mcp/server";
 // The page is built in Geoffe-Ga/geoffe-gallinger (workshop-dashboard/). Copy a
 // new build here and update this hash together; don't edit the copy.
 const PAGE_SHA256 =
-  "1f86c17f3c68bd01d43ee79e345335ea212faa134b65da1362efd8df0180a134";
+  "9fae018929c341a2fabf4a02f284f8ec6d40305fc9ad82144b97863f2daad4fa";
 const LINK = "https://geoffe-gallinger.com/workshop/shoppin-goblin/dashboard/";
 const URI = "ui://shoppin-goblin/dashboard.html";
 const TOOL = "shoppin_show_dashboard";
@@ -111,6 +112,18 @@ describe("the dashboard page", () => {
     const hash = createHash("sha256").update(readDashboardPage()).digest("hex");
 
     expect(hash).toBe(PAGE_SHA256);
+  });
+
+  // A folder that COPY makes gets the same --chmod as the file, and one without
+  // its execute bit can't be entered. See docs/rca.
+  it("is copied into a folder the service may open", () => {
+    const dockerfile = readFileSync("Dockerfile", "utf8");
+    const copies = dockerfile
+      .split("\n")
+      .filter((line) => /^COPY .*goblin-dashboard\.html /u.test(line));
+
+    expect(copies).toHaveLength(1);
+    expect(copies[0]).not.toContain("--chmod");
   });
 });
 
