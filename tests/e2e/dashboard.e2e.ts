@@ -306,9 +306,11 @@ function startChat({ html, result, theme, history }: ChatSetup): void {
       },
     ],
     ["ui/message", {}],
-    ["tools/call", { content: [], structuredContent: history }],
     ["ui/request-display-mode", { mode: "fullscreen" }],
   ]);
+  if (history) {
+    answers.set("tools/call", { content: [], structuredContent: history });
+  }
 
   window.addEventListener("message", (event: MessageEvent<RpcMessage>) => {
     if (event.source !== frame.contentWindow) {
