@@ -59,10 +59,30 @@ export function openDatabase(path: string): DatabaseSync {
   database.exec("PRAGMA foreign_keys = ON");
   database.exec("PRAGMA busy_timeout = 5000");
   if (path !== ":memory:") {
-    database.exec("PRAGMA journal_mode = WAL");
+    useWriteAheadLog(database);
   }
   migrate(database);
   return database;
+}
+
+/**
+ * SQLite doesn't always wait its busy timeout for this one switch, so two servers
+ * that open a new file together could stop one of them. The later one tries again.
+ */
+function useWriteAheadLog(database: DatabaseSync): void {
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  const deadline = Date.now() + 5000;
+  for (;;) {
+    try {
+      database.exec("PRAGMA journal_mode = WAL");
+      return;
+    } catch (error) {
+      if (Date.now() >= deadline || !String(error).includes("locked")) {
+        throw error;
+      }
+      Atomics.wait(pause, 0, 0, 20);
+    }
+  }
 }
 
 function migrate(database: DatabaseSync): void {
