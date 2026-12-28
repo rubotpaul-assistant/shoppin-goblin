@@ -54,15 +54,15 @@ const THEMES = ["light", "dark"] as const;
 const CARD_WIDTHS = [330, 390];
 const PHONE = { width: 390, height: 844 };
 const MINIMUM_TAP = 44;
-/** Something that only the goblin's history says. */
+/** Something that only the goblin's history says, and says once. */
 const HISTORY_WORDS = {
-  macro: "Each dot is one day",
+  macro: "Each dot is a day",
   iron: "Each dot is a workout",
   habit: "A bigger bubble means more",
-  mood: "This week",
-  gumption: "Half a stamp",
-  freedom: "No date",
-  shoppin: "Desk lamp",
+  mood: "Press a week and the circles",
+  gumption: "Nerves go from 0 to 4",
+  freedom: "A year of moments",
+  shoppin: "Grouped by the month",
 };
 
 for (const sample of GOBLINS) {
@@ -162,9 +162,10 @@ test("a line shows, hides and is read with the slider", async ({ page }) => {
   const strips = card.locator(".strip");
   await expect(strips).toHaveCount(2);
 
-  await card.getByRole("button", { name: "Fiber" }).click();
+  const fiber = card.locator(".chips").getByRole("button", { name: "Fiber" });
+  await fiber.click();
   await expect(strips).toHaveCount(3);
-  await expect(card.getByRole("button", { name: "Fiber" })).toBeFocused();
+  await expect(fiber).toBeFocused();
   await expectNoSidewaysOverflow(card, PHONE.width);
 
   const slider = card.getByRole("slider");
@@ -208,7 +209,7 @@ test("Mood fills the screen and turns back a week", async ({ page }) => {
   expect(Math.min(...widths)).toBeGreaterThan(PHONE.width / 2);
 
   await card.getByRole("button", { name: "Earlier" }).click();
-  await expect(card.getByText("8 check-ins")).toBeVisible();
+  await expect(card.locator(".steps")).toContainText("8 check-ins");
   // Letters stay inside the bubble they name, however long the word is.
   const spills = await card.locator(".big text").evaluateAll((all) =>
     all
@@ -305,9 +306,11 @@ function startChat({ html, result, theme, history }: ChatSetup): void {
       },
     ],
     ["ui/message", {}],
-    ["tools/call", { content: [], structuredContent: history }],
     ["ui/request-display-mode", { mode: "fullscreen" }],
   ]);
+  if (history) {
+    answers.set("tools/call", { content: [], structuredContent: history });
+  }
 
   window.addEventListener("message", (event: MessageEvent<RpcMessage>) => {
     if (event.source !== frame.contentWindow) {
@@ -400,6 +403,8 @@ async function expectNoSidewaysOverflow(
       pageWidth: document.documentElement.scrollWidth,
       appWidth: app.scrollWidth,
       outside: [...parts]
+        // Wide drawings slide sideways in a box of their own.
+        .filter((part) => !part.closest(".over"))
         .filter((part) => {
           const { left, right } = part.getBoundingClientRect();
           return left < -0.5 || right > window.innerWidth + 0.5;
